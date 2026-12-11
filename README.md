@@ -1,6 +1,14 @@
-﻿# NemesIIS Guard 導入・運用マニュアル
+﻿# Windows IIS CVE-2026-142748 (NemesIIS) 脆弱性研究・対処: Windows Server 2012 でも利用可能な暫定緊急パッチ「NemesIIS Guard」
 
-NemesIIS (CVE-2026-142748) 脆弱性攻撃緩和 Windows Server 2012 / 2008 対応パッチ (EoL の Windows を稼働させている業務システム向け)
+Windows IIS CVE-2026-142748 (NemesIIS) 脆弱性研究・対処: Windows Server 2012 でも利用可能な暫定緊急パッチ「NemesIIS Guard」
+
+**配布物 (dn_eolpatch_261210_buag84_nemesiis_guard_win2008_to_win2025):**
+
+- **[(1) パワーポイント資料 (PDF)](https://dnobori.github.io/dn_eolpatch_261210_buag84_nemesiis_guard_win2008_to_win2025/261211-NemesIIS-Guard-Patch-Docs-Guide.pdf)**
+- **[(2) パッチファイル本体 (.zip)](https://github.com/dnobori/dn_eolpatch_261210_buag84_nemesiis_guard_win2008_to_win2025/releases/)**
+- **[(3) GitHub のリポジトリ](https://github.com/dnobori/dn_eolpatch_261210_buag84_nemesiis_guard_win2008_to_win2025/)**
+
+# NemesIIS Guard 導入・運用マニュアル
 
 | 項目 | 内容 |
 |---|---|
