@@ -5,11 +5,13 @@ Windows IIS CVE-2026-142748 (NemesIIS) 脆弱性研究・対処: Windows Server 
 **配布物 (dn_eolpatch_261210_buag84_nemesiis_guard_win2008_to_win2025):**
 
 [**(1) パワーポイント資料 (PDF)**](https://dnobori.github.io/dn_eolpatch_261210_buag84_nemesiis_guard_win2008_to_win2025/261211-NemesIIS-Guard-Patch-Docs-Guide.pdf)  
-[![slide](./slide.png)](https://dnobori.github.io/dn_eolpatch_261210_buag84_nemesiis_guard_win2008_to_win2025/261211-NemesIIS-Guard-Patch-Docs-Guide.pdf)
+[![slide](./slide.png)](https://dnobori.github.io/dn_eolpatch_261210_buag84_nemesiis_guard_win2008_to_win2025/261211-NemesIIS-Guard-Patch-Docs-Guide.pdf)\
 
-**[(2) パッチファイル本体 (.zip) のダウンロード](https://github.com/dnobori/dn_eolpatch_261210_buag84_nemesiis_guard_win2008_to_win2025/releases/)**
+**[(2) パッチファイルの使い方の説明書 (HTML 版)](https://dnobori.github.io/dn_eolpatch_261210_buag84_nemesiis_guard_win2008_to_win2025/)**
 
-**[(3) GitHub のリポジトリ](https://github.com/dnobori/dn_eolpatch_261210_buag84_nemesiis_guard_win2008_to_win2025/)**
+**[(3) パッチファイル本体 (.zip) のダウンロード](https://github.com/dnobori/dn_eolpatch_261210_buag84_nemesiis_guard_win2008_to_win2025/releases/)**
+
+**[(4) GitHub のリポジトリ](https://github.com/dnobori/dn_eolpatch_261210_buag84_nemesiis_guard_win2008_to_win2025/)**
 
 # NemesIIS Guard 導入・運用マニュアル
 
