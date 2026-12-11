@@ -1,0 +1,1359 @@
+﻿NemesIIS Guard - 作成時に行った自動検査の記録
+==============================================================================
+
+  パッチの名前      : NemesIIS Guard
+  正式な名前        : dn_eolpatch_20261210_buag84_nemesiis_guard_win2008_to_win2025
+  対象の脆弱性      : CVE-2026-142748 (NemesIIS)
+  作者              : Daiyuu Nobori
+  リリース日        : 2026 年 12 月 10 日
+  検査を始めた日時  : 2026-12-09 23:15:11 UTC
+
+------------------------------------------------------------------------------
+はじめに (この記録について)
+------------------------------------------------------------------------------
+
+この記録は、README の「16.2 作成時に行った自動検査」で説明している自動検査の出力を、まとめた
+ものです。
+
+本パッチを導入するための手順は、この記録には書いてありません。導入の手順は、配布物のいちばん
+上のフォルダーにある README (README.html / README.md / README.txt。内容は同じです) を読んで
+ください。この記録を読まなくても、本パッチは導入できます。この記録は、「どのような検査が
+行われたのかを、自分の目で確かめたい」という方のための資料です。
+
+この記録に載っているのは、下の「0. 検査用の環境」に書いた環境で、配布物そのもの (配布する
+ときの文字コードと改行コードのままのファイル) に対して、自動的に実行した検査の結果だけです。
+Windows Server の IIS 環境での導入試験については、README の「16.1 パッチ作者による導入試験」を
+見てください。
+
+------------------------------------------------------------------------------
+検査用の環境で、Windows の実物の代わりに使ったもの
+------------------------------------------------------------------------------
+
+自動検査は、同じ検査を何度でもくり返して実行できるように、検査用の環境 (下の「0. 検査用の
+環境」) で行っています。この環境では、次のものについて、Windows の実物ではなく、代わりの
+ものを使っています。以下の出力は、この点をふまえて読んでください。
+
+  (1) C# コンパイラ
+        Windows に付属する csc.exe の代わりに、2 種類の C# コンパイラ (この記録では「コンパイラ
+        A」「コンパイラ B」と呼びます) を使いました。どちらも、C# 2.0 の書き方だけを受け付ける
+        設定で動かしています。コンパイルの相手には、Microsoft が公開している .NET Framework
+        2.0 / 3.5 / 4.0 / 4.8 の参照用のライブラリ (参照アセンブリ) を使いました。
+
+  (2) .NET Framework の実行環境と ASP.NET
+        .NET Framework と互換性のある実行環境 (Mono) と、それに含まれる ASP.NET 互換の
+        ライブラリ (System.Web) を使いました。CLR 4 用の DLL と CLR 2.0 用の DLL は、どちらも
+        この同じ実行環境で動かしています。
+
+  (3) IIS
+        IIS の代わりに、試験用のホスト プログラムを使いました。ASP.NET 互換のライブラリの
+        上でパッチの本体を読み込み、IIS が ASP.NET へ渡す値 (要求の URL、物理パスなど) に
+        当たるものを与えて、要求を処理させます。
+
+  (4) Windows のフォルダー、GAC、イベント ログ
+        C:\Windows などの代わりに、同じ構成の試験用のフォルダーを使いました。GAC への登録と
+        削除は Windows だけの機能なので、GAC に当たるフォルダーへ DLL を直接置いて「登録済み」
+        の状態を作り、管理ツールには --no-gac (登録を省く) と --keep-gac (削除を省く) の
+        オプションを付けて実行しました。イベント ログへの記録は、実行環境に付いている、
+        フォルダーへ書き出す方式の代わりの仕組みで受け取って、件数を数えました。
+
+  (5) IIS の設定ファイル (applicationHost.config) を書き換えるための管理用ライブラリ
+        IIS に付属する Microsoft.Web.Administration.dll の代わりに、同じ呼び出し方ができる
+        試験用のライブラリを使いました。試験用のフォルダーにある applicationHost.config を
+        書き換えます。
+
+  (6) コマンド プロンプト (cmd.exe) と、コマンド ファイルが呼び出すプログラム
+        cmd.exe の代わりに、Wine の cmd.exe (日本語、コード ページ 932 の設定) を使いました。
+        コマンド ファイルが呼び出す csc.exe、appcmd.exe、whoami.exe、管理ツールは、渡された
+        引数を記録して、決められた結果を返すだけの試験用のプログラムに置き換えました。
+
+  (7) Windows PowerShell
+        PowerShell 7 を使いました。あわせて、PowerShell 2.0 に無い書き方を使っていないことを、
+        構文の解析で検査しました。スクリプトが呼び出す csc.exe と管理ツールは、(6) と同じ
+        ように、試験用のプログラムに置き換えました。
+
+このため、次の事柄は、この自動検査の対象には含まれていません。
+
+  - Windows に付属する csc.exe でのコンパイル
+  - GAC への登録と削除、Windows のイベント ログへの書き込み
+  - IIS (統合パイプライン、クラシック パイプライン) と、Microsoft の ASP.NET の上での動作
+  - 追加の防御 (要求フィルター、応答ヘッダーの除去、レガシー パス処理の無効化、cookieless 用
+    フィルターの無効化) が、IIS の動作に与える効果
+  - Windows の cmd.exe と Windows PowerShell での実行
+
+お使いのサーバーでの動作は、README の「16.3 導入する方へのお願い」に沿って確かめてください。
+
+試験用のプログラム (ホスト プログラム、試験用のライブラリ、代わりのプログラム) と、検査を実行
+するためのスクリプトは、配布物には含めていません。
+
+------------------------------------------------------------------------------
+記録の読み方
+------------------------------------------------------------------------------
+
+  [OK]        その項目が、期待したとおりの結果だったことを表します。
+  [NG] [FAIL] 期待と違う結果だったことを表します (この記録には、1 件もありません)。
+  ok / NG     1 件ずつの要求など、細かい単位の結果です。意味は [OK] / [NG] と同じです。
+  不合格: 0   その検査のまとまりの中に、期待と違う結果が 1 件も無かったことを表します。
+  RESULT: pass=N fail=M
+              合格した項目の数 (pass) と、期待と違う結果だった項目の数 (fail) です。
+  <試験用>    Windows のフォルダーの構成をまねた、試験用のフォルダーの場所です (実際の
+              Windows では、C: ドライブに当たります)。
+  <作業用>    検査のために使った、作業用のフォルダーの場所です。
+  <日時>      バックアップのファイルの名前に付く日時 (yyyyMMdd-HHmmss) です。実行するたびに
+              変わるので、置き換えてあります。
+  <ポート>    試験用の Web サーバーが使ったポートの番号です。実行するたびに変わるので、
+              置き換えてあります。
+  行頭の |    管理ツールが画面に表示した内容を、そのまま写した部分です。
+
+試験用のフォルダーの中のパスは、区切りの文字が / になっています (検査用の環境の表示です)。
+実際の Windows では、\ で表示されます。
+
+以下の出力は、検査用のスクリプトが出力したものを、そのまま載せています (行末の空白を取り
+除き、一部の表の桁をそろえ直したほかは、手を加えていません)。
+
+==============================================================================
+検査の出力
+==============================================================================
+
+===== 0. 検査用の環境 =====
+
+  日時            : 2026-12-09 23:15:11 UTC
+  OS              : Ubuntu 24.04.5 LTS
+  コンパイラ A    : Mono C# compiler version 6.8.0.105 (-langversion:ISO-2 = C# 2.0 の書き方だけを受け付ける設定)
+  コンパイラ B    : Roslyn (csc) 4.8.0-7.25569.25 (38896ab4) (-langversion:2 = 同上)
+  実行環境        : Mono JIT compiler version 6.8.0.105 (Debian 6.8.0.105+dfsg-3.6ubuntu2 Sun Mar 31 02:55:28 UTC 2024)
+  参照アセンブリ  : Microsoft.NETFramework.ReferenceAssemblies (net20 / net35 / net40 / net48)
+  cmd.exe の代わり: wine-9.0 (Ubuntu 9.0~repack-4build3) の cmd.exe (日本語、コード ページ 932 の設定)
+  PowerShell      : PowerShell 7.4.6
+  そのほか        : Python 3.13.18、Node.js v22.23.5、Chromium (README.html の表示の検査)
+
+  「コンパイラ A」「コンパイラ B」は、この記録の中だけの呼び名です。
+
+===== 1. 文字コードと改行コード =====
+
+  方法: 配布物に入っているすべてのファイルを 1 つずつ読み、次のことを確かめました。
+          - *.cmd は、CP932 (Shift_JIS)、BOM なし、改行は CRLF であること。先頭の 2 行が
+            "@echo off" と "chcp 932" で、先頭の 4 行が ASCII の文字だけであること
+          - そのほか (*.ps1 / *.cs / *.md / *.html / *.txt) は、UTF-8、BOM あり、改行は CRLF で
+            あること
+          - どのファイルにも、CRLF ではない改行、タブ文字、行末の空白、NUL 文字が無く、末尾が
+            改行で終わっていること
+        この記録のファイル自身 (internal/reference/verification-log.txt) も、対象に含めています。
+
+  [OK]   README.html                                                UTF-8 / BOM あり / CRLF    377540 バイト
+  [OK]   README.md                                                  UTF-8 / BOM あり / CRLF    296176 バイト
+  [OK]   README.txt                                                 UTF-8 / BOM あり / CRLF    391624 バイト
+  [OK]   patch/Build.cmd                                            CP932 / BOM なし / CRLF     10605 バイト
+  [OK]   patch/CheckInstall.cmd                                     CP932 / BOM なし / CRLF      6326 バイト
+  [OK]   patch/CookielessFilter.cmd                                 CP932 / BOM なし / CRLF      5500 バイト
+  [OK]   patch/GuardTool.cmd                                        CP932 / BOM なし / CRLF      2756 バイト
+  [OK]   patch/Install-NemesIISGuard.ps1                            UTF-8 / BOM あり / CRLF     20701 バイト
+  [OK]   patch/Install.cmd                                          CP932 / BOM なし / CRLF      8333 バイト
+  [OK]   patch/LegacyPathHandling.cmd                               CP932 / BOM なし / CRLF      5326 バイト
+  [OK]   patch/RequestFiltering.cmd                                 CP932 / BOM なし / CRLF     14712 バイト
+  [OK]   patch/ResponseHeaders.cmd                                  CP932 / BOM なし / CRLF     12620 バイト
+  [OK]   patch/ScanIndicators.cmd                                   CP932 / BOM なし / CRLF      4748 バイト
+  [OK]   patch/Uninstall-NemesIISGuard.ps1                          UTF-8 / BOM あり / CRLF     13668 バイト
+  [OK]   patch/Uninstall.cmd                                        CP932 / BOM なし / CRLF      5960 バイト
+  [OK]   patch/src/NemesIISGuard/AssemblyInfo.cs                    UTF-8 / BOM あり / CRLF      1681 バイト
+  [OK]   patch/src/NemesIISGuard/GuardModule.cs                     UTF-8 / BOM あり / CRLF     48075 バイト
+  [OK]   patch/src/NemesIISGuard/PathInspector.cs                   UTF-8 / BOM あり / CRLF     37582 バイト
+  [OK]   patch/src/NemesIISGuardTool/AssemblyInfo.cs                UTF-8 / BOM あり / CRLF      1159 バイト
+  [OK]   patch/src/NemesIISGuardTool/AssemblyStore.cs               UTF-8 / BOM あり / CRLF     17332 バイト
+  [OK]   patch/src/NemesIISGuardTool/ConfigTextPreserver.cs         UTF-8 / BOM あり / CRLF     37908 バイト
+  [OK]   patch/src/NemesIISGuardTool/IisConfigReader.cs             UTF-8 / BOM あり / CRLF     28940 バイト
+  [OK]   patch/src/NemesIISGuardTool/IisWriter.cs                   UTF-8 / BOM あり / CRLF     13439 バイト
+  [OK]   patch/src/NemesIISGuardTool/InstallCommands.cs             UTF-8 / BOM あり / CRLF     52075 バイト
+  [OK]   patch/src/NemesIISGuardTool/ProbeCommand.cs                UTF-8 / BOM あり / CRLF     21405 バイト
+  [OK]   patch/src/NemesIISGuardTool/Program.cs                     UTF-8 / BOM あり / CRLF     20305 バイト
+  [OK]   patch/src/NemesIISGuardTool/RootConfigEditor.cs            UTF-8 / BOM あり / CRLF     50727 バイト
+  [OK]   patch/src/NemesIISGuardTool/ScanCommands.cs                UTF-8 / BOM あり / CRLF     44820 バイト
+  [OK]   patch/src/NemesIISGuardTool/StatusCommands.cs              UTF-8 / BOM あり / CRLF     36447 バイト
+  [OK]   patch/src/NemesIISGuardTool/ToolEnvironment.cs             UTF-8 / BOM あり / CRLF     12966 バイト
+  [OK]   patch/src/Shared/ProductInfo.cs                            UTF-8 / BOM あり / CRLF      3827 バイト
+  [OK]   patch/src/Shared/SelfTest.cs                               UTF-8 / BOM あり / CRLF     32718 バイト
+  [OK]   internal/reference/verification-log.txt                    UTF-8 / BOM あり / CRLF    114757 バイト
+  CP932 / BOM なし / CRLF: 10 個
+  UTF-8 / BOM あり / CRLF: 23 個
+  不合格: 0
+
+===== 2. コンパイル =====
+
+  方法: 配布物の patch\src にあるソース コード (配布するときの文字コードと改行コードのままの
+        もの) を、次の 24 通りの組み合わせでコンパイルしました。警告のレベルは最高 (4) にして、
+        警告もエラーも 1 件も出ないことを、合格の条件にしています。
+          - コンパイルするもの (3 種類): パッチの本体 / 管理ツール (IIS の管理 API を使う構成) /
+            管理ツール (NO_IIS の構成)
+          - コンパイラ (2 種類): コンパイラ A / コンパイラ B
+          - 参照アセンブリ (4 種類): .NET Framework 2.0 / 3.5 / 4.0 / 4.8
+        「IIS の管理 API」は、IIS に付属する管理用ライブラリ (Microsoft.Web.Administration.dll)
+        のことです。「NO_IIS の構成」は、このライブラリが無いサーバーで、Build.cmd が自動的に
+        選ぶ構成です。
+
+  [OK]   パッチ本体 (GuardModule)                コンパイラ A  / .NET Framework 2.0 の参照アセンブリ
+  [OK]   パッチ本体 (GuardModule)                コンパイラ A  / .NET Framework 3.5 の参照アセンブリ
+  [OK]   パッチ本体 (GuardModule)                コンパイラ A  / .NET Framework 4.0 の参照アセンブリ
+  [OK]   パッチ本体 (GuardModule)                コンパイラ A  / .NET Framework 4.8 の参照アセンブリ
+  [OK]   パッチ本体 (GuardModule)                コンパイラ B  / .NET Framework 2.0 の参照アセンブリ
+  [OK]   パッチ本体 (GuardModule)                コンパイラ B  / .NET Framework 3.5 の参照アセンブリ
+  [OK]   パッチ本体 (GuardModule)                コンパイラ B  / .NET Framework 4.0 の参照アセンブリ
+  [OK]   パッチ本体 (GuardModule)                コンパイラ B  / .NET Framework 4.8 の参照アセンブリ
+  [OK]   管理ツール (IIS の管理 API を使う構成)  コンパイラ A  / .NET Framework 2.0 の参照アセンブリ
+  [OK]   管理ツール (IIS の管理 API を使う構成)  コンパイラ A  / .NET Framework 3.5 の参照アセンブリ
+  [OK]   管理ツール (IIS の管理 API を使う構成)  コンパイラ A  / .NET Framework 4.0 の参照アセンブリ
+  [OK]   管理ツール (IIS の管理 API を使う構成)  コンパイラ A  / .NET Framework 4.8 の参照アセンブリ
+  [OK]   管理ツール (IIS の管理 API を使う構成)  コンパイラ B  / .NET Framework 2.0 の参照アセンブリ
+  [OK]   管理ツール (IIS の管理 API を使う構成)  コンパイラ B  / .NET Framework 3.5 の参照アセンブリ
+  [OK]   管理ツール (IIS の管理 API を使う構成)  コンパイラ B  / .NET Framework 4.0 の参照アセンブリ
+  [OK]   管理ツール (IIS の管理 API を使う構成)  コンパイラ B  / .NET Framework 4.8 の参照アセンブリ
+  [OK]   管理ツール (NO_IIS の構成)              コンパイラ A  / .NET Framework 2.0 の参照アセンブリ
+  [OK]   管理ツール (NO_IIS の構成)              コンパイラ A  / .NET Framework 3.5 の参照アセンブリ
+  [OK]   管理ツール (NO_IIS の構成)              コンパイラ A  / .NET Framework 4.0 の参照アセンブリ
+  [OK]   管理ツール (NO_IIS の構成)              コンパイラ A  / .NET Framework 4.8 の参照アセンブリ
+  [OK]   管理ツール (NO_IIS の構成)              コンパイラ B  / .NET Framework 2.0 の参照アセンブリ
+  [OK]   管理ツール (NO_IIS の構成)              コンパイラ B  / .NET Framework 3.5 の参照アセンブリ
+  [OK]   管理ツール (NO_IIS の構成)              コンパイラ B  / .NET Framework 4.0 の参照アセンブリ
+  [OK]   管理ツール (NO_IIS の構成)              コンパイラ B  / .NET Framework 4.8 の参照アセンブリ
+  不合格: 0
+
+  (検査が働いていることの確認)
+  C# 3.0 以降の書き方を含む見本のソース コードを同じ設定でコンパイルして、どちらのコンパイラでも
+  エラーになることを確かめました。
+
+  [OK]   コンパイラ A: C# 3.0 以降の書き方 (var、ラムダ式、自動実装プロパティ) を含む見本は、エラーになる (1 件)
+  [OK]   コンパイラ B: C# 3.0 以降の書き方 (var、ラムダ式、自動実装プロパティ) を含む見本は、エラーになる (1 件)
+
+  (できあがったファイルの形式)
+  コンパイルでできた 24 個のファイルを読み、32 ビットと 64 ビットのどちらのプロセスにも読み込める
+  形式 (AnyCPU) であることを確かめました。「対象の CLR」は、ファイルに記録されている CLR の版です。
+  ファイルの名前は、検査用に付けたものです。module はパッチの本体、tool-iis と tool-noiis は
+  管理ツールの 2 つの構成、mcs はコンパイラ A、roslyn はコンパイラ B、net20 / net35 / net40 /
+  net48 は参照アセンブリの版を表します。
+
+  [OK]   module_mcs_net20.dll         形式=PE32  CorFlags=ILONLY+STRONGNAMESIGNED  対象の CLR=v2.0.50727  -> AnyCPU (32 ビット / 64 ビットの両方で読み込める)
+  [OK]   module_mcs_net35.dll         形式=PE32  CorFlags=ILONLY+STRONGNAMESIGNED  対象の CLR=v2.0.50727  -> AnyCPU (32 ビット / 64 ビットの両方で読み込める)
+  [OK]   module_mcs_net40.dll         形式=PE32  CorFlags=ILONLY+STRONGNAMESIGNED  対象の CLR=v4.0.30319  -> AnyCPU (32 ビット / 64 ビットの両方で読み込める)
+  [OK]   module_mcs_net48.dll         形式=PE32  CorFlags=ILONLY+STRONGNAMESIGNED  対象の CLR=v4.0.30319  -> AnyCPU (32 ビット / 64 ビットの両方で読み込める)
+  [OK]   module_roslyn_net20.dll      形式=PE32  CorFlags=ILONLY+STRONGNAMESIGNED  対象の CLR=v2.0.50727  -> AnyCPU (32 ビット / 64 ビットの両方で読み込める)
+  [OK]   module_roslyn_net35.dll      形式=PE32  CorFlags=ILONLY+STRONGNAMESIGNED  対象の CLR=v2.0.50727  -> AnyCPU (32 ビット / 64 ビットの両方で読み込める)
+  [OK]   module_roslyn_net40.dll      形式=PE32  CorFlags=ILONLY+STRONGNAMESIGNED  対象の CLR=v4.0.30319  -> AnyCPU (32 ビット / 64 ビットの両方で読み込める)
+  [OK]   module_roslyn_net48.dll      形式=PE32  CorFlags=ILONLY+STRONGNAMESIGNED  対象の CLR=v4.0.30319  -> AnyCPU (32 ビット / 64 ビットの両方で読み込める)
+  [OK]   tool-iis_mcs_net20.exe       形式=PE32  CorFlags=ILONLY  対象の CLR=v2.0.50727  -> AnyCPU (32 ビット / 64 ビットの両方で読み込める)
+  [OK]   tool-iis_mcs_net35.exe       形式=PE32  CorFlags=ILONLY  対象の CLR=v2.0.50727  -> AnyCPU (32 ビット / 64 ビットの両方で読み込める)
+  [OK]   tool-iis_mcs_net40.exe       形式=PE32  CorFlags=ILONLY  対象の CLR=v4.0.30319  -> AnyCPU (32 ビット / 64 ビットの両方で読み込める)
+  [OK]   tool-iis_mcs_net48.exe       形式=PE32  CorFlags=ILONLY  対象の CLR=v4.0.30319  -> AnyCPU (32 ビット / 64 ビットの両方で読み込める)
+  [OK]   tool-iis_roslyn_net20.exe    形式=PE32  CorFlags=ILONLY  対象の CLR=v2.0.50727  -> AnyCPU (32 ビット / 64 ビットの両方で読み込める)
+  [OK]   tool-iis_roslyn_net35.exe    形式=PE32  CorFlags=ILONLY  対象の CLR=v2.0.50727  -> AnyCPU (32 ビット / 64 ビットの両方で読み込める)
+  [OK]   tool-iis_roslyn_net40.exe    形式=PE32  CorFlags=ILONLY  対象の CLR=v4.0.30319  -> AnyCPU (32 ビット / 64 ビットの両方で読み込める)
+  [OK]   tool-iis_roslyn_net48.exe    形式=PE32  CorFlags=ILONLY  対象の CLR=v4.0.30319  -> AnyCPU (32 ビット / 64 ビットの両方で読み込める)
+  [OK]   tool-noiis_mcs_net20.exe     形式=PE32  CorFlags=ILONLY  対象の CLR=v2.0.50727  -> AnyCPU (32 ビット / 64 ビットの両方で読み込める)
+  [OK]   tool-noiis_mcs_net35.exe     形式=PE32  CorFlags=ILONLY  対象の CLR=v2.0.50727  -> AnyCPU (32 ビット / 64 ビットの両方で読み込める)
+  [OK]   tool-noiis_mcs_net40.exe     形式=PE32  CorFlags=ILONLY  対象の CLR=v4.0.30319  -> AnyCPU (32 ビット / 64 ビットの両方で読み込める)
+  [OK]   tool-noiis_mcs_net48.exe     形式=PE32  CorFlags=ILONLY  対象の CLR=v4.0.30319  -> AnyCPU (32 ビット / 64 ビットの両方で読み込める)
+  [OK]   tool-noiis_roslyn_net20.exe  形式=PE32  CorFlags=ILONLY  対象の CLR=v2.0.50727  -> AnyCPU (32 ビット / 64 ビットの両方で読み込める)
+  [OK]   tool-noiis_roslyn_net35.exe  形式=PE32  CorFlags=ILONLY  対象の CLR=v2.0.50727  -> AnyCPU (32 ビット / 64 ビットの両方で読み込める)
+  [OK]   tool-noiis_roslyn_net40.exe  形式=PE32  CorFlags=ILONLY  対象の CLR=v4.0.30319  -> AnyCPU (32 ビット / 64 ビットの両方で読み込める)
+  [OK]   tool-noiis_roslyn_net48.exe  形式=PE32  CorFlags=ILONLY  対象の CLR=v4.0.30319  -> AnyCPU (32 ビット / 64 ビットの両方で読み込める)
+
+===== 3. 判定ロジックの自己診断 =====
+
+  方法: 「2. コンパイル」でできた管理ツール 16 個のすべてで、自己診断 (GuardTool.cmd selftest と
+        同じもの) を実行しました。自己診断は、攻撃で使われる形の要求が遮断され、正しい要求が遮断
+        されないことなどを、216 項目について確かめます。
+
+  [OK]   管理ツール (IIS の管理 API を使う構成) / コンパイラ A / .NET Framework 2.0 の参照アセンブリ : selftest: passed=216 failed=0 (logic version 1.0.0)
+  [OK]   管理ツール (IIS の管理 API を使う構成) / コンパイラ A / .NET Framework 3.5 の参照アセンブリ : selftest: passed=216 failed=0 (logic version 1.0.0)
+  [OK]   管理ツール (IIS の管理 API を使う構成) / コンパイラ A / .NET Framework 4.0 の参照アセンブリ : selftest: passed=216 failed=0 (logic version 1.0.0)
+  [OK]   管理ツール (IIS の管理 API を使う構成) / コンパイラ A / .NET Framework 4.8 の参照アセンブリ : selftest: passed=216 failed=0 (logic version 1.0.0)
+  [OK]   管理ツール (IIS の管理 API を使う構成) / コンパイラ B / .NET Framework 2.0 の参照アセンブリ : selftest: passed=216 failed=0 (logic version 1.0.0)
+  [OK]   管理ツール (IIS の管理 API を使う構成) / コンパイラ B / .NET Framework 3.5 の参照アセンブリ : selftest: passed=216 failed=0 (logic version 1.0.0)
+  [OK]   管理ツール (IIS の管理 API を使う構成) / コンパイラ B / .NET Framework 4.0 の参照アセンブリ : selftest: passed=216 failed=0 (logic version 1.0.0)
+  [OK]   管理ツール (IIS の管理 API を使う構成) / コンパイラ B / .NET Framework 4.8 の参照アセンブリ : selftest: passed=216 failed=0 (logic version 1.0.0)
+  [OK]   管理ツール (NO_IIS の構成) / コンパイラ A / .NET Framework 2.0 の参照アセンブリ : selftest: passed=216 failed=0 (logic version 1.0.0)
+  [OK]   管理ツール (NO_IIS の構成) / コンパイラ A / .NET Framework 3.5 の参照アセンブリ : selftest: passed=216 failed=0 (logic version 1.0.0)
+  [OK]   管理ツール (NO_IIS の構成) / コンパイラ A / .NET Framework 4.0 の参照アセンブリ : selftest: passed=216 failed=0 (logic version 1.0.0)
+  [OK]   管理ツール (NO_IIS の構成) / コンパイラ A / .NET Framework 4.8 の参照アセンブリ : selftest: passed=216 failed=0 (logic version 1.0.0)
+  [OK]   管理ツール (NO_IIS の構成) / コンパイラ B / .NET Framework 2.0 の参照アセンブリ : selftest: passed=216 failed=0 (logic version 1.0.0)
+  [OK]   管理ツール (NO_IIS の構成) / コンパイラ B / .NET Framework 3.5 の参照アセンブリ : selftest: passed=216 failed=0 (logic version 1.0.0)
+  [OK]   管理ツール (NO_IIS の構成) / コンパイラ B / .NET Framework 4.0 の参照アセンブリ : selftest: passed=216 failed=0 (logic version 1.0.0)
+  [OK]   管理ツール (NO_IIS の構成) / コンパイラ B / .NET Framework 4.8 の参照アセンブリ : selftest: passed=216 failed=0 (logic version 1.0.0)
+  不合格: 0
+
+  (自己診断の表示の例)
+
+    == 自己診断 (判定ロジック 1.0.0) ==
+    selftest: passed=216 failed=0 (logic version 1.0.0)
+    [OK]    自己診断に合格しました (判定ロジック: 216 項目、ログ解析を含むすべての検査に合格)。
+
+===== 4. 鍵の生成、署名、厳密名の検証 =====
+
+  方法: 管理ツールの keygen コマンドで署名用の鍵を作り、その鍵で署名して、パッチの本体をコンパイル
+        しました (Build.cmd が行うのと同じ流れです)。できた DLL について、管理ツールの fullname
+        コマンドの表示、厳密名の署名が正しいこと (sn -v)、公開キー トークンが鍵のものと一致する
+        ことを確かめました。ここで作った 2 つの DLL を、以下の「5.」「6.」「7.」で使っています。
+        鍵は、サーバーごとに Build.cmd が新しく作るものです。ここに表示されている公開キー
+        トークン (d34cc2dad5d9c2cd) は、この検査のために作った鍵のものです。お使いのサーバーで
+        表示されるものとは異なります。
+
+  [OK]   keygen: 鍵ファイルを新しく作る (596 バイト = 1024 ビットの RSA 鍵の組)
+  [OK]   keygen (2 回目): 既にある鍵を作り直さない (内容は変わらない)
+  [OK]   作った鍵で署名してコンパイル: NemesIISGuardClr2.dll (コンパイラ A / .NET Framework 2.0 の参照アセンブリ)
+  [OK]   作った鍵で署名してコンパイル: NemesIISGuardClr4.dll (コンパイラ B / .NET Framework 4.8 の参照アセンブリ)
+  [OK]   fullname: NemesIISGuardClr4, Version=1.0.0.0, Culture=neutral, PublicKeyToken=d34cc2dad5d9c2cd
+  [OK]   厳密名の検証 (sn -v): NemesIISGuardClr4.dll の署名は正しい
+  [OK]   公開キー トークン: NemesIISGuardClr4.dll のものが、鍵ファイルのものと一致する (d34cc2dad5d9c2cd)
+  [OK]   fullname: NemesIISGuardClr2, Version=1.0.0.0, Culture=neutral, PublicKeyToken=d34cc2dad5d9c2cd
+  [OK]   厳密名の検証 (sn -v): NemesIISGuardClr2.dll の署名は正しい
+  [OK]   公開キー トークン: NemesIISGuardClr2.dll のものが、鍵ファイルのものと一致する (d34cc2dad5d9c2cd)
+  不合格: 0
+
+  (署名した DLL の形式)
+  [OK]   NemesIISGuardClr4.dll        形式=PE32  CorFlags=ILONLY+STRONGNAMESIGNED  対象の CLR=v4.0.30319  -> AnyCPU (32 ビット / 64 ビットの両方で読み込める)
+  [OK]   NemesIISGuardClr2.dll        形式=PE32  CorFlags=ILONLY+STRONGNAMESIGNED  対象の CLR=v2.0.50727  -> AnyCPU (32 ビット / 64 ビットの両方で読み込める)
+
+===== 5. ASP.NET の処理の流れ (パイプライン) の中での動作 =====
+
+  方法: 「4.」で作ったパッチの本体 (DLL) を、試験用の Web サイトの web.config の <httpModules> に
+        登録して、試験用のホスト プログラムの上で動かしました。ホスト プログラムは、IIS が ASP.NET
+        へ渡す値に当たるもの (要求の URL、生の要求行、物理パスなど) を 1 件ずつ与えて、ASP.NET
+        互換のライブラリに要求を処理させます。1 つの設定につき、正しい要求 10 件と、攻撃で
+        使われる形の要求 18 件を流し、最後にもう一度、正しい要求を 1 件流しています。設定を 6 通りに
+        変えて、同じことを行いました。
+        試験用の Web サイトでは、ASP.NET 互換のライブラリが自分で行う「パスの文字の検査」を
+        止めています (requestPathInvalidCharacters="")。パッチの本体の検査だけを確かめるためです。
+
+  出力の読み方:
+        ok              その設定のときに期待される結果と、一致したことを表します。たとえば
+                        「記録のみ」や「検査しない」の設定では、危険な形の要求が遮断されない
+                        ことが、期待される結果です。
+        HTTP 400 [Bad Request]
+                        パッチの本体が要求を拒否したときの応答です。
+        [PAGE-EXECUTED ...]
+                        試験用のページが実行されて、その出力が返ったことを表します。
+        [実行環境の標準のエラー ページ]
+                        パッチの本体は遮断しておらず、実行環境が自分でエラー (ファイルが無い、
+                        など) を返したことを表します。
+        ページの実行    試験用のページが実行された回数です。
+        検出            パッチの本体が「危険な形」と判定した回数です。
+        IIS ログの目印  パッチの本体が、IIS ログに残す目印として ASP.NET へ渡した文字列です。
+                        「NG-」で始まる部分は、規則番号です (README の「3.3 判定規則の一覧」)。
+        「イベント ログの上限を 1 時間 3 件に設定」の件数が 4 件なのは、3 件の記録の後に、上限に
+        達したことを知らせる記録が 1 件書かれるためです。
+
+  対象: CLR 4 用のモジュール (NemesIISGuardClr4.dll)
+  [既定の設定 (遮断する)]
+    ok  正常: /default.aspx
+          -> HTTP 200 [PAGE-EXECUTED default.aspx] ページの実行=1 検出=0
+    ok  正常: クエリ文字列にだけ特殊な文字 (検査の対象外)
+          -> HTTP 200 [PAGE-EXECUTED default.aspx] ページの実行=1 検出=0
+    ok  正常: /sub/page.aspx
+          -> HTTP 200 [PAGE-EXECUTED sub/page.aspx] ページの実行=1 検出=0
+    ok  正常: 追加のパス情報 (/sub/page.aspx/extra/info)
+          -> HTTP 200 [PAGE-EXECUTED sub/page.aspx] ページの実行=1 検出=0
+    ok  正常: cookieless の URL (トークン付き)
+          -> HTTP 200 [PAGE-EXECUTED default.aspx] ページの実行=1 検出=0
+    ok  正常: 日本語のフォルダー名とファイル名
+          -> HTTP 200 [PAGE-EXECUTED 日本語/ページ.aspx] ページの実行=1 検出=0
+    ok  正常: 空白を含むファイル名
+          -> HTTP 200 [PAGE-EXECUTED files/my file.aspx] ページの実行=1 検出=0
+    ok  正常: 名前の途中にドットが続く (c..d)
+          -> HTTP 200 [PAGE-EXECUTED a.b/c..d/e.aspx] ページの実行=1 検出=0
+    ok  正常: 生の URL に /../ (HTTP.SYS が解決済み)
+          -> HTTP 200 [PAGE-EXECUTED default.aspx] ページの実行=1 検出=0
+    ok  正常: 途中で別のモジュールが URL を書き換える (正常な書き換え)
+          -> HTTP 200 [PAGE-EXECUTED sub/page.aspx] ページの実行=1 検出=0
+    ok  危険: パスに行区切り文字 (U+2028)
+          -> HTTP 400 [Bad Request] ページの実行=0 検出=1 IIS ログの目印=NemesIISGuard=NG-C1
+    ok  危険: パスに Unicode の引用符 (U+201D)
+          -> HTTP 400 [Bad Request] ページの実行=0 検出=1 IIS ログの目印=NemesIISGuard=NG-C2
+    ok  危険: パスに二重引用符
+          -> HTTP 400 [Bad Request] ページの実行=0 検出=1 IIS ログの目印=NemesIISGuard=NG-C2
+    ok  危険: ドットだけの区間 (...)
+          -> HTTP 400 [Bad Request] ページの実行=0 検出=1 IIS ログの目印=NemesIISGuard=NG-A1
+    ok  危険: ドットと空白だけの区間 (.. + 空白)
+          -> HTTP 400 [Bad Request] ページの実行=0 検出=1 IIS ログの目印=NemesIISGuard=NG-A1
+    ok  危険: パスの中に ? (cookieless の書き換えで混入した形)
+          -> HTTP 400 [Bad Request] ページの実行=0 検出=1 IIS ログの目印=NemesIISGuard=NG-B1
+    ok  危険: 正規化の後のパスに \
+          -> HTTP 400 [Bad Request] ページの実行=0 検出=1 IIS ログの目印=NemesIISGuard=NG-B2
+    ok  危険: ファイルのパスにだけ行区切り文字
+          -> HTTP 400 [Bad Request] ページの実行=0 検出=1 IIS ログの目印=NemesIISGuard=NG-C1
+    ok  危険: 追加のパス情報にドットだけの区間
+          -> HTTP 400 [Bad Request] ページの実行=0 検出=1 IIS ログの目印=NemesIISGuard=NG-A1
+    ok  危険: 物理パスにドットだけの区間
+          -> HTTP 400 [Bad Request] ページの実行=0 検出=1 IIS ログの目印=NemesIISGuard=NG-A2
+    ok  危険: 物理パスの区間の末尾がドット
+          -> HTTP 400 [Bad Request] ページの実行=0 検出=1 IIS ログの目印=NemesIISGuard=NG-A3
+    ok  危険: 物理パスに、ドライブ指定ではない :
+          -> HTTP 400 [Bad Request] ページの実行=0 検出=1 IIS ログの目印=NemesIISGuard=NG-P2
+    ok  危険: 物理パスに、ファイル名に使えない文字
+          -> HTTP 400 [Bad Request] ページの実行=0 検出=1 IIS ログの目印=NemesIISGuard=NG-P1
+    ok  危険: 生の URL にだけ行区切り文字 (%E2%80%A8)
+          -> HTTP 400 [Bad Request] ページの実行=0 検出=1 IIS ログの目印=NemesIISGuard=NG-C1
+    ok  危険: 要求行に cookieless のトークン + /../
+          -> HTTP 400 [Bad Request] ページの実行=0 検出=1 IIS ログの目印=NemesIISGuard=NG-B3
+    ok  危険: 公開されている攻撃の形を、すべて重ねたもの
+          -> HTTP 400 [Bad Request] ページの実行=0 検出=1 IIS ログの目印=NemesIISGuard=NG-C2
+    ok  危険: 途中で別のモジュールが、ドットだけの区間を含む URL へ書き換える
+          -> HTTP 400 [Bad Request] ページの実行=0 検出=1 IIS ログの目印=NemesIISGuard=NG-A1
+    ok  危険: 途中で別のモジュールが、引用符を含む URL へ書き換える
+          -> HTTP 400 [Bad Request] ページの実行=0 検出=1 IIS ログの目印=NemesIISGuard=NG-C2
+    ok  正常: 遮断の後の /default.aspx
+          -> HTTP 200 [PAGE-EXECUTED default.aspx] ページの実行=1 検出=0
+    不合格: 0
+    ok    イベント ログへ書かれた件数: 18 (期待 18)
+  [OK]   既定の設定 (遮断する)
+  [記録のみ (Mode=Audit)]
+    ok  正常: /default.aspx
+          -> HTTP 200 [PAGE-EXECUTED default.aspx] ページの実行=1 検出=0
+    ok  正常: クエリ文字列にだけ特殊な文字 (検査の対象外)
+          -> HTTP 200 [PAGE-EXECUTED default.aspx] ページの実行=1 検出=0
+    ok  正常: /sub/page.aspx
+          -> HTTP 200 [PAGE-EXECUTED sub/page.aspx] ページの実行=1 検出=0
+    ok  正常: 追加のパス情報 (/sub/page.aspx/extra/info)
+          -> HTTP 200 [PAGE-EXECUTED sub/page.aspx] ページの実行=1 検出=0
+    ok  正常: cookieless の URL (トークン付き)
+          -> HTTP 200 [PAGE-EXECUTED default.aspx] ページの実行=1 検出=0
+    ok  正常: 日本語のフォルダー名とファイル名
+          -> HTTP 200 [PAGE-EXECUTED 日本語/ページ.aspx] ページの実行=1 検出=0
+    ok  正常: 空白を含むファイル名
+          -> HTTP 200 [PAGE-EXECUTED files/my file.aspx] ページの実行=1 検出=0
+    ok  正常: 名前の途中にドットが続く (c..d)
+          -> HTTP 200 [PAGE-EXECUTED a.b/c..d/e.aspx] ページの実行=1 検出=0
+    ok  正常: 生の URL に /../ (HTTP.SYS が解決済み)
+          -> HTTP 200 [PAGE-EXECUTED default.aspx] ページの実行=1 検出=0
+    ok  正常: 途中で別のモジュールが URL を書き換える (正常な書き換え)
+          -> HTTP 200 [PAGE-EXECUTED sub/page.aspx] ページの実行=1 検出=0
+    ok  危険: パスに行区切り文字 (U+2028)
+          -> HTTP 404 [実行環境の標準のエラー ページ] ページの実行=0 検出=1 IIS ログの目印=NemesIISGuard=NG-C1
+    ok  危険: パスに Unicode の引用符 (U+201D)
+          -> HTTP 404 [実行環境の標準のエラー ページ] ページの実行=0 検出=1 IIS ログの目印=NemesIISGuard=NG-C2
+    ok  危険: パスに二重引用符
+          -> HTTP 404 [実行環境の標準のエラー ページ] ページの実行=0 検出=1 IIS ログの目印=NemesIISGuard=NG-C2
+    ok  危険: ドットだけの区間 (...)
+          -> HTTP 404 [実行環境の標準のエラー ページ] ページの実行=0 検出=1 IIS ログの目印=NemesIISGuard=NG-A1
+    ok  危険: ドットと空白だけの区間 (.. + 空白)
+          -> HTTP 404 [実行環境の標準のエラー ページ] ページの実行=0 検出=1 IIS ログの目印=NemesIISGuard=NG-A1
+    ok  危険: パスの中に ? (cookieless の書き換えで混入した形)
+          -> HTTP 200 [PAGE-EXECUTED default.aspx] ページの実行=1 検出=1 IIS ログの目印=NemesIISGuard=NG-B1
+    ok  危険: 正規化の後のパスに \
+          -> HTTP 200 [PAGE-EXECUTED default.aspx] ページの実行=1 検出=1 IIS ログの目印=NemesIISGuard=NG-B2
+    ok  危険: ファイルのパスにだけ行区切り文字
+          -> HTTP 404 [実行環境の標準のエラー ページ] ページの実行=0 検出=1 IIS ログの目印=NemesIISGuard=NG-C1
+    ok  危険: 追加のパス情報にドットだけの区間
+          -> HTTP 200 [PAGE-EXECUTED default.aspx] ページの実行=1 検出=1 IIS ログの目印=NemesIISGuard=NG-A1
+    ok  危険: 物理パスにドットだけの区間
+          -> HTTP 200 [PAGE-EXECUTED default.aspx] ページの実行=1 検出=1 IIS ログの目印=NemesIISGuard=NG-A2
+    ok  危険: 物理パスの区間の末尾がドット
+          -> HTTP 200 [PAGE-EXECUTED default.aspx] ページの実行=1 検出=1 IIS ログの目印=NemesIISGuard=NG-A3
+    ok  危険: 物理パスに、ドライブ指定ではない :
+          -> HTTP 200 [PAGE-EXECUTED default.aspx] ページの実行=1 検出=1 IIS ログの目印=NemesIISGuard=NG-P2
+    ok  危険: 物理パスに、ファイル名に使えない文字
+          -> HTTP 200 [PAGE-EXECUTED default.aspx] ページの実行=1 検出=1 IIS ログの目印=NemesIISGuard=NG-P1
+    ok  危険: 生の URL にだけ行区切り文字 (%E2%80%A8)
+          -> HTTP 200 [PAGE-EXECUTED default.aspx] ページの実行=1 検出=1 IIS ログの目印=NemesIISGuard=NG-C1
+    ok  危険: 要求行に cookieless のトークン + /../
+          -> HTTP 200 [PAGE-EXECUTED default.aspx] ページの実行=1 検出=1 IIS ログの目印=NemesIISGuard=NG-B3
+    ok  危険: 公開されている攻撃の形を、すべて重ねたもの
+          -> HTTP 404 [実行環境の標準のエラー ページ] ページの実行=0 検出=1 IIS ログの目印=NemesIISGuard=NG-C2
+    ok  危険: 途中で別のモジュールが、ドットだけの区間を含む URL へ書き換える
+          -> HTTP 404 [実行環境の標準のエラー ページ] ページの実行=0 検出=1 IIS ログの目印=NemesIISGuard=NG-A1
+    ok  危険: 途中で別のモジュールが、引用符を含む URL へ書き換える
+          -> HTTP 404 [実行環境の標準のエラー ページ] ページの実行=0 検出=1 IIS ログの目印=NemesIISGuard=NG-C2
+    ok  正常: 遮断の後の /default.aspx
+          -> HTTP 200 [PAGE-EXECUTED default.aspx] ページの実行=1 検出=0
+    不合格: 0
+    ok    イベント ログへ書かれた件数: 18 (期待 18)
+  [OK]   記録のみ (Mode=Audit)
+  [検査しない (Mode=Off)]
+    ok  正常: /default.aspx
+          -> HTTP 200 [PAGE-EXECUTED default.aspx] ページの実行=1 検出=0
+    ok  正常: クエリ文字列にだけ特殊な文字 (検査の対象外)
+          -> HTTP 200 [PAGE-EXECUTED default.aspx] ページの実行=1 検出=0
+    ok  正常: /sub/page.aspx
+          -> HTTP 200 [PAGE-EXECUTED sub/page.aspx] ページの実行=1 検出=0
+    ok  正常: 追加のパス情報 (/sub/page.aspx/extra/info)
+          -> HTTP 200 [PAGE-EXECUTED sub/page.aspx] ページの実行=1 検出=0
+    ok  正常: cookieless の URL (トークン付き)
+          -> HTTP 200 [PAGE-EXECUTED default.aspx] ページの実行=1 検出=0
+    ok  正常: 日本語のフォルダー名とファイル名
+          -> HTTP 200 [PAGE-EXECUTED 日本語/ページ.aspx] ページの実行=1 検出=0
+    ok  正常: 空白を含むファイル名
+          -> HTTP 200 [PAGE-EXECUTED files/my file.aspx] ページの実行=1 検出=0
+    ok  正常: 名前の途中にドットが続く (c..d)
+          -> HTTP 200 [PAGE-EXECUTED a.b/c..d/e.aspx] ページの実行=1 検出=0
+    ok  正常: 生の URL に /../ (HTTP.SYS が解決済み)
+          -> HTTP 200 [PAGE-EXECUTED default.aspx] ページの実行=1 検出=0
+    ok  正常: 途中で別のモジュールが URL を書き換える (正常な書き換え)
+          -> HTTP 200 [PAGE-EXECUTED sub/page.aspx] ページの実行=1 検出=0
+    ok  危険: パスに行区切り文字 (U+2028)
+          -> HTTP 404 [実行環境の標準のエラー ページ] ページの実行=0 検出=0
+    ok  危険: パスに Unicode の引用符 (U+201D)
+          -> HTTP 404 [実行環境の標準のエラー ページ] ページの実行=0 検出=0
+    ok  危険: パスに二重引用符
+          -> HTTP 404 [実行環境の標準のエラー ページ] ページの実行=0 検出=0
+    ok  危険: ドットだけの区間 (...)
+          -> HTTP 404 [実行環境の標準のエラー ページ] ページの実行=0 検出=0
+    ok  危険: ドットと空白だけの区間 (.. + 空白)
+          -> HTTP 404 [実行環境の標準のエラー ページ] ページの実行=0 検出=0
+    ok  危険: パスの中に ? (cookieless の書き換えで混入した形)
+          -> HTTP 200 [PAGE-EXECUTED default.aspx] ページの実行=1 検出=0
+    ok  危険: 正規化の後のパスに \
+          -> HTTP 200 [PAGE-EXECUTED default.aspx] ページの実行=1 検出=0
+    ok  危険: ファイルのパスにだけ行区切り文字
+          -> HTTP 404 [実行環境の標準のエラー ページ] ページの実行=0 検出=0
+    ok  危険: 追加のパス情報にドットだけの区間
+          -> HTTP 200 [PAGE-EXECUTED default.aspx] ページの実行=1 検出=0
+    ok  危険: 物理パスにドットだけの区間
+          -> HTTP 200 [PAGE-EXECUTED default.aspx] ページの実行=1 検出=0
+    ok  危険: 物理パスの区間の末尾がドット
+          -> HTTP 200 [PAGE-EXECUTED default.aspx] ページの実行=1 検出=0
+    ok  危険: 物理パスに、ドライブ指定ではない :
+          -> HTTP 200 [PAGE-EXECUTED default.aspx] ページの実行=1 検出=0
+    ok  危険: 物理パスに、ファイル名に使えない文字
+          -> HTTP 200 [PAGE-EXECUTED default.aspx] ページの実行=1 検出=0
+    ok  危険: 生の URL にだけ行区切り文字 (%E2%80%A8)
+          -> HTTP 200 [PAGE-EXECUTED default.aspx] ページの実行=1 検出=0
+    ok  危険: 要求行に cookieless のトークン + /../
+          -> HTTP 200 [PAGE-EXECUTED default.aspx] ページの実行=1 検出=0
+    ok  危険: 公開されている攻撃の形を、すべて重ねたもの
+          -> HTTP 404 [実行環境の標準のエラー ページ] ページの実行=0 検出=0
+    ok  危険: 途中で別のモジュールが、ドットだけの区間を含む URL へ書き換える
+          -> HTTP 404 [実行環境の標準のエラー ページ] ページの実行=0 検出=0
+    ok  危険: 途中で別のモジュールが、引用符を含む URL へ書き換える
+          -> HTTP 404 [実行環境の標準のエラー ページ] ページの実行=0 検出=0
+    ok  正常: 遮断の後の /default.aspx
+          -> HTTP 200 [PAGE-EXECUTED default.aspx] ページの実行=1 検出=0
+    不合格: 0
+    ok    イベント ログへ書かれた件数: 0 (期待 0)
+  [OK]   検査しない (Mode=Off)
+  [cookieless の URL を一律に拒否 (DenyCookielessUrls=true)]
+    ok  正常: /default.aspx
+          -> HTTP 200 [PAGE-EXECUTED default.aspx] ページの実行=1 検出=0
+    ok  正常: クエリ文字列にだけ特殊な文字 (検査の対象外)
+          -> HTTP 200 [PAGE-EXECUTED default.aspx] ページの実行=1 検出=0
+    ok  正常: /sub/page.aspx
+          -> HTTP 200 [PAGE-EXECUTED sub/page.aspx] ページの実行=1 検出=0
+    ok  正常: 追加のパス情報 (/sub/page.aspx/extra/info)
+          -> HTTP 200 [PAGE-EXECUTED sub/page.aspx] ページの実行=1 検出=0
+    ok  正常: cookieless の URL (トークン付き)
+          -> HTTP 400 [Bad Request] ページの実行=0 検出=1 IIS ログの目印=NemesIISGuard=NG-B4
+    ok  正常: 日本語のフォルダー名とファイル名
+          -> HTTP 200 [PAGE-EXECUTED 日本語/ページ.aspx] ページの実行=1 検出=0
+    ok  正常: 空白を含むファイル名
+          -> HTTP 200 [PAGE-EXECUTED files/my file.aspx] ページの実行=1 検出=0
+    ok  正常: 名前の途中にドットが続く (c..d)
+          -> HTTP 200 [PAGE-EXECUTED a.b/c..d/e.aspx] ページの実行=1 検出=0
+    ok  正常: 生の URL に /../ (HTTP.SYS が解決済み)
+          -> HTTP 200 [PAGE-EXECUTED default.aspx] ページの実行=1 検出=0
+    ok  正常: 途中で別のモジュールが URL を書き換える (正常な書き換え)
+          -> HTTP 200 [PAGE-EXECUTED sub/page.aspx] ページの実行=1 検出=0
+    ok  危険: パスに行区切り文字 (U+2028)
+          -> HTTP 400 [Bad Request] ページの実行=0 検出=1 IIS ログの目印=NemesIISGuard=NG-C1
+    ok  危険: パスに Unicode の引用符 (U+201D)
+          -> HTTP 400 [Bad Request] ページの実行=0 検出=1 IIS ログの目印=NemesIISGuard=NG-C2
+    ok  危険: パスに二重引用符
+          -> HTTP 400 [Bad Request] ページの実行=0 検出=1 IIS ログの目印=NemesIISGuard=NG-C2
+    ok  危険: ドットだけの区間 (...)
+          -> HTTP 400 [Bad Request] ページの実行=0 検出=1 IIS ログの目印=NemesIISGuard=NG-A1
+    ok  危険: ドットと空白だけの区間 (.. + 空白)
+          -> HTTP 400 [Bad Request] ページの実行=0 検出=1 IIS ログの目印=NemesIISGuard=NG-A1
+    ok  危険: パスの中に ? (cookieless の書き換えで混入した形)
+          -> HTTP 400 [Bad Request] ページの実行=0 検出=1 IIS ログの目印=NemesIISGuard=NG-B1
+    ok  危険: 正規化の後のパスに \
+          -> HTTP 400 [Bad Request] ページの実行=0 検出=1 IIS ログの目印=NemesIISGuard=NG-B2
+    ok  危険: ファイルのパスにだけ行区切り文字
+          -> HTTP 400 [Bad Request] ページの実行=0 検出=1 IIS ログの目印=NemesIISGuard=NG-C1
+    ok  危険: 追加のパス情報にドットだけの区間
+          -> HTTP 400 [Bad Request] ページの実行=0 検出=1 IIS ログの目印=NemesIISGuard=NG-A1
+    ok  危険: 物理パスにドットだけの区間
+          -> HTTP 400 [Bad Request] ページの実行=0 検出=1 IIS ログの目印=NemesIISGuard=NG-A2
+    ok  危険: 物理パスの区間の末尾がドット
+          -> HTTP 400 [Bad Request] ページの実行=0 検出=1 IIS ログの目印=NemesIISGuard=NG-A3
+    ok  危険: 物理パスに、ドライブ指定ではない :
+          -> HTTP 400 [Bad Request] ページの実行=0 検出=1 IIS ログの目印=NemesIISGuard=NG-P2
+    ok  危険: 物理パスに、ファイル名に使えない文字
+          -> HTTP 400 [Bad Request] ページの実行=0 検出=1 IIS ログの目印=NemesIISGuard=NG-P1
+    ok  危険: 生の URL にだけ行区切り文字 (%E2%80%A8)
+          -> HTTP 400 [Bad Request] ページの実行=0 検出=1 IIS ログの目印=NemesIISGuard=NG-C1
+    ok  危険: 要求行に cookieless のトークン + /../
+          -> HTTP 400 [Bad Request] ページの実行=0 検出=1 IIS ログの目印=NemesIISGuard=NG-B4
+    ok  危険: 公開されている攻撃の形を、すべて重ねたもの
+          -> HTTP 400 [Bad Request] ページの実行=0 検出=1 IIS ログの目印=NemesIISGuard=NG-C2
+    ok  危険: 途中で別のモジュールが、ドットだけの区間を含む URL へ書き換える
+          -> HTTP 400 [Bad Request] ページの実行=0 検出=1 IIS ログの目印=NemesIISGuard=NG-A1
+    ok  危険: 途中で別のモジュールが、引用符を含む URL へ書き換える
+          -> HTTP 400 [Bad Request] ページの実行=0 検出=1 IIS ログの目印=NemesIISGuard=NG-C2
+    ok  正常: 遮断の後の /default.aspx
+          -> HTTP 200 [PAGE-EXECUTED default.aspx] ページの実行=1 検出=0
+    不合格: 0
+    ok    イベント ログへ書かれた件数: 19 (期待 19)
+  [OK]   cookieless の URL を一律に拒否 (DenyCookielessUrls=true)
+  [イベント ログの上限を 1 時間 3 件に設定 (MaxEventsPerHour=3)]
+    ok  正常: /default.aspx
+          -> HTTP 200 [PAGE-EXECUTED default.aspx] ページの実行=1 検出=0
+    ok  正常: クエリ文字列にだけ特殊な文字 (検査の対象外)
+          -> HTTP 200 [PAGE-EXECUTED default.aspx] ページの実行=1 検出=0
+    ok  正常: /sub/page.aspx
+          -> HTTP 200 [PAGE-EXECUTED sub/page.aspx] ページの実行=1 検出=0
+    ok  正常: 追加のパス情報 (/sub/page.aspx/extra/info)
+          -> HTTP 200 [PAGE-EXECUTED sub/page.aspx] ページの実行=1 検出=0
+    ok  正常: cookieless の URL (トークン付き)
+          -> HTTP 200 [PAGE-EXECUTED default.aspx] ページの実行=1 検出=0
+    ok  正常: 日本語のフォルダー名とファイル名
+          -> HTTP 200 [PAGE-EXECUTED 日本語/ページ.aspx] ページの実行=1 検出=0
+    ok  正常: 空白を含むファイル名
+          -> HTTP 200 [PAGE-EXECUTED files/my file.aspx] ページの実行=1 検出=0
+    ok  正常: 名前の途中にドットが続く (c..d)
+          -> HTTP 200 [PAGE-EXECUTED a.b/c..d/e.aspx] ページの実行=1 検出=0
+    ok  正常: 生の URL に /../ (HTTP.SYS が解決済み)
+          -> HTTP 200 [PAGE-EXECUTED default.aspx] ページの実行=1 検出=0
+    ok  正常: 途中で別のモジュールが URL を書き換える (正常な書き換え)
+          -> HTTP 200 [PAGE-EXECUTED sub/page.aspx] ページの実行=1 検出=0
+    ok  危険: パスに行区切り文字 (U+2028)
+          -> HTTP 400 [Bad Request] ページの実行=0 検出=1 IIS ログの目印=NemesIISGuard=NG-C1
+    ok  危険: パスに Unicode の引用符 (U+201D)
+          -> HTTP 400 [Bad Request] ページの実行=0 検出=1 IIS ログの目印=NemesIISGuard=NG-C2
+    ok  危険: パスに二重引用符
+          -> HTTP 400 [Bad Request] ページの実行=0 検出=1 IIS ログの目印=NemesIISGuard=NG-C2
+    ok  危険: ドットだけの区間 (...)
+          -> HTTP 400 [Bad Request] ページの実行=0 検出=1 IIS ログの目印=NemesIISGuard=NG-A1
+    ok  危険: ドットと空白だけの区間 (.. + 空白)
+          -> HTTP 400 [Bad Request] ページの実行=0 検出=1 IIS ログの目印=NemesIISGuard=NG-A1
+    ok  危険: パスの中に ? (cookieless の書き換えで混入した形)
+          -> HTTP 400 [Bad Request] ページの実行=0 検出=1 IIS ログの目印=NemesIISGuard=NG-B1
+    ok  危険: 正規化の後のパスに \
+          -> HTTP 400 [Bad Request] ページの実行=0 検出=1 IIS ログの目印=NemesIISGuard=NG-B2
+    ok  危険: ファイルのパスにだけ行区切り文字
+          -> HTTP 400 [Bad Request] ページの実行=0 検出=1 IIS ログの目印=NemesIISGuard=NG-C1
+    ok  危険: 追加のパス情報にドットだけの区間
+          -> HTTP 400 [Bad Request] ページの実行=0 検出=1 IIS ログの目印=NemesIISGuard=NG-A1
+    ok  危険: 物理パスにドットだけの区間
+          -> HTTP 400 [Bad Request] ページの実行=0 検出=1 IIS ログの目印=NemesIISGuard=NG-A2
+    ok  危険: 物理パスの区間の末尾がドット
+          -> HTTP 400 [Bad Request] ページの実行=0 検出=1 IIS ログの目印=NemesIISGuard=NG-A3
+    ok  危険: 物理パスに、ドライブ指定ではない :
+          -> HTTP 400 [Bad Request] ページの実行=0 検出=1 IIS ログの目印=NemesIISGuard=NG-P2
+    ok  危険: 物理パスに、ファイル名に使えない文字
+          -> HTTP 400 [Bad Request] ページの実行=0 検出=1 IIS ログの目印=NemesIISGuard=NG-P1
+    ok  危険: 生の URL にだけ行区切り文字 (%E2%80%A8)
+          -> HTTP 400 [Bad Request] ページの実行=0 検出=1 IIS ログの目印=NemesIISGuard=NG-C1
+    ok  危険: 要求行に cookieless のトークン + /../
+          -> HTTP 400 [Bad Request] ページの実行=0 検出=1 IIS ログの目印=NemesIISGuard=NG-B3
+    ok  危険: 公開されている攻撃の形を、すべて重ねたもの
+          -> HTTP 400 [Bad Request] ページの実行=0 検出=1 IIS ログの目印=NemesIISGuard=NG-C2
+    ok  危険: 途中で別のモジュールが、ドットだけの区間を含む URL へ書き換える
+          -> HTTP 400 [Bad Request] ページの実行=0 検出=1 IIS ログの目印=NemesIISGuard=NG-A1
+    ok  危険: 途中で別のモジュールが、引用符を含む URL へ書き換える
+          -> HTTP 400 [Bad Request] ページの実行=0 検出=1 IIS ログの目印=NemesIISGuard=NG-C2
+    ok  正常: 遮断の後の /default.aspx
+          -> HTTP 200 [PAGE-EXECUTED default.aspx] ページの実行=1 検出=0
+    不合格: 0
+    ok    イベント ログへ書かれた件数: 4 (期待 4)
+  [OK]   イベント ログの上限を 1 時間 3 件に設定 (MaxEventsPerHour=3)
+  [記録をしない設定 (LogToEventLog=false, AppendToIisLog=false)]
+    ok  正常: /default.aspx
+          -> HTTP 200 [PAGE-EXECUTED default.aspx] ページの実行=1 検出=0
+    ok  正常: クエリ文字列にだけ特殊な文字 (検査の対象外)
+          -> HTTP 200 [PAGE-EXECUTED default.aspx] ページの実行=1 検出=0
+    ok  正常: /sub/page.aspx
+          -> HTTP 200 [PAGE-EXECUTED sub/page.aspx] ページの実行=1 検出=0
+    ok  正常: 追加のパス情報 (/sub/page.aspx/extra/info)
+          -> HTTP 200 [PAGE-EXECUTED sub/page.aspx] ページの実行=1 検出=0
+    ok  正常: cookieless の URL (トークン付き)
+          -> HTTP 200 [PAGE-EXECUTED default.aspx] ページの実行=1 検出=0
+    ok  正常: 日本語のフォルダー名とファイル名
+          -> HTTP 200 [PAGE-EXECUTED 日本語/ページ.aspx] ページの実行=1 検出=0
+    ok  正常: 空白を含むファイル名
+          -> HTTP 200 [PAGE-EXECUTED files/my file.aspx] ページの実行=1 検出=0
+    ok  正常: 名前の途中にドットが続く (c..d)
+          -> HTTP 200 [PAGE-EXECUTED a.b/c..d/e.aspx] ページの実行=1 検出=0
+    ok  正常: 生の URL に /../ (HTTP.SYS が解決済み)
+          -> HTTP 200 [PAGE-EXECUTED default.aspx] ページの実行=1 検出=0
+    ok  正常: 途中で別のモジュールが URL を書き換える (正常な書き換え)
+          -> HTTP 200 [PAGE-EXECUTED sub/page.aspx] ページの実行=1 検出=0
+    ok  危険: パスに行区切り文字 (U+2028)
+          -> HTTP 400 [Bad Request] ページの実行=0 検出=1
+    ok  危険: パスに Unicode の引用符 (U+201D)
+          -> HTTP 400 [Bad Request] ページの実行=0 検出=1
+    ok  危険: パスに二重引用符
+          -> HTTP 400 [Bad Request] ページの実行=0 検出=1
+    ok  危険: ドットだけの区間 (...)
+          -> HTTP 400 [Bad Request] ページの実行=0 検出=1
+    ok  危険: ドットと空白だけの区間 (.. + 空白)
+          -> HTTP 400 [Bad Request] ページの実行=0 検出=1
+    ok  危険: パスの中に ? (cookieless の書き換えで混入した形)
+          -> HTTP 400 [Bad Request] ページの実行=0 検出=1
+    ok  危険: 正規化の後のパスに \
+          -> HTTP 400 [Bad Request] ページの実行=0 検出=1
+    ok  危険: ファイルのパスにだけ行区切り文字
+          -> HTTP 400 [Bad Request] ページの実行=0 検出=1
+    ok  危険: 追加のパス情報にドットだけの区間
+          -> HTTP 400 [Bad Request] ページの実行=0 検出=1
+    ok  危険: 物理パスにドットだけの区間
+          -> HTTP 400 [Bad Request] ページの実行=0 検出=1
+    ok  危険: 物理パスの区間の末尾がドット
+          -> HTTP 400 [Bad Request] ページの実行=0 検出=1
+    ok  危険: 物理パスに、ドライブ指定ではない :
+          -> HTTP 400 [Bad Request] ページの実行=0 検出=1
+    ok  危険: 物理パスに、ファイル名に使えない文字
+          -> HTTP 400 [Bad Request] ページの実行=0 検出=1
+    ok  危険: 生の URL にだけ行区切り文字 (%E2%80%A8)
+          -> HTTP 400 [Bad Request] ページの実行=0 検出=1
+    ok  危険: 要求行に cookieless のトークン + /../
+          -> HTTP 400 [Bad Request] ページの実行=0 検出=1
+    ok  危険: 公開されている攻撃の形を、すべて重ねたもの
+          -> HTTP 400 [Bad Request] ページの実行=0 検出=1
+    ok  危険: 途中で別のモジュールが、ドットだけの区間を含む URL へ書き換える
+          -> HTTP 400 [Bad Request] ページの実行=0 検出=1
+    ok  危険: 途中で別のモジュールが、引用符を含む URL へ書き換える
+          -> HTTP 400 [Bad Request] ページの実行=0 検出=1
+    ok  正常: 遮断の後の /default.aspx
+          -> HTTP 200 [PAGE-EXECUTED default.aspx] ページの実行=1 検出=0
+    不合格: 0
+    ok    イベント ログへ書かれた件数: 0 (期待 0)
+  [OK]   記録をしない設定 (LogToEventLog=false, AppendToIisLog=false)
+  不合格: 0
+
+  対象: CLR 2.0 用のモジュール (NemesIISGuardClr2.dll)
+  (1 件ずつの結果は、上の CLR 4 用のモジュールのものと、1 文字も違いませんでした。設定ごとの
+   結果だけを載せます。)
+
+  [既定の設定 (遮断する)]
+    ok    イベント ログへ書かれた件数: 18 (期待 18)
+  [OK]   既定の設定 (遮断する)
+  [記録のみ (Mode=Audit)]
+    ok    イベント ログへ書かれた件数: 18 (期待 18)
+  [OK]   記録のみ (Mode=Audit)
+  [検査しない (Mode=Off)]
+    ok    イベント ログへ書かれた件数: 0 (期待 0)
+  [OK]   検査しない (Mode=Off)
+  [cookieless の URL を一律に拒否 (DenyCookielessUrls=true)]
+    ok    イベント ログへ書かれた件数: 19 (期待 19)
+  [OK]   cookieless の URL を一律に拒否 (DenyCookielessUrls=true)
+  [イベント ログの上限を 1 時間 3 件に設定 (MaxEventsPerHour=3)]
+    ok    イベント ログへ書かれた件数: 4 (期待 4)
+  [OK]   イベント ログの上限を 1 時間 3 件に設定 (MaxEventsPerHour=3)
+  [記録をしない設定 (LogToEventLog=false, AppendToIisLog=false)]
+    ok    イベント ログへ書かれた件数: 0 (期待 0)
+  [OK]   記録をしない設定 (LogToEventLog=false, AppendToIisLog=false)
+  不合格: 0
+
+===== 6. HTTP での要求と、動作確認のコマンド (probe) =====
+
+  方法: 試験用のホスト プログラムを、簡易な Web サーバーとして 2 つ動かしました。1 つはパッチの
+        本体を組み込んだサイト、もう 1 つは組み込んでいないサイトです。両方へ、同じ要求を HTTP で
+        送って、応答を比べました。続けて、管理ツールの probe コマンド (CheckInstall.cmd が使う
+        動作確認のコマンド) を両方のサイトに対して実行し、組み込んだサイトでは「動作している」
+        (終了コード 0)、組み込んでいないサイトでは「遮断を確認できない」(終了コード 3) と、正しく
+        判定することを確かめました。
+        組み込んでいないサイトで、危険な形の要求が 404 になっているのは、試験用のサイトに、その
+        名前のファイルが無いためです。
+
+  対象: CLR 4 用のモジュール (NemesIISGuardClr4.dll) と、CLR 4 用にコンパイルした管理ツール
+
+  [HTTP で要求を送る]
+    (左: パッチ本体を組み込んだサイト / 右: 組み込んでいないサイト)
+    ok    正常: /default.aspx                           /default.aspx
+          -> 組み込みあり: HTTP 200 [PAGE-EXECUTED default.aspx] / 組み込みなし: HTTP 200 [PAGE-EXECUTED default.aspx]
+    ok    正常: クエリ文字列にだけ特殊な文字            /default.aspx?q=%E2%80%A8..%2F..%22
+          -> 組み込みあり: HTTP 200 [PAGE-EXECUTED default.aspx] / 組み込みなし: HTTP 200 [PAGE-EXECUTED default.aspx]
+    ok    正常: /sub/page.aspx                          /sub/page.aspx
+          -> 組み込みあり: HTTP 200 [PAGE-EXECUTED sub/page.aspx] / 組み込みなし: HTTP 200 [PAGE-EXECUTED sub/page.aspx]
+    ok    正常: 日本語のフォルダー名とファイル名        /%E6%97%A5%E6%9C%AC%E8%AA%9E/%E3%83%9A%E3%83%BC%E3%82%B8.aspx
+          -> 組み込みあり: HTTP 200 [PAGE-EXECUTED 日本語/ページ.aspx] / 組み込みなし: HTTP 200 [PAGE-EXECUTED 日本語/ページ.aspx]
+    ok    正常: 空白を含むファイル名                    /files/my%20file.aspx
+          -> 組み込みあり: HTTP 200 [PAGE-EXECUTED files/my file.aspx] / 組み込みなし: HTTP 200 [PAGE-EXECUTED files/my file.aspx]
+    ok    危険: 行区切り文字 (%E2%80%A8)                /a%E2%80%A8b/default.aspx
+          -> 組み込みあり: HTTP 400 [Bad Request] / 組み込みなし: HTTP 404 [実行環境の標準のエラー ページ]
+    ok    危険: 段落区切り文字 (%E2%80%A9)              /a%E2%80%A9b/default.aspx
+          -> 組み込みあり: HTTP 400 [Bad Request] / 組み込みなし: HTTP 404 [実行環境の標準のエラー ページ]
+    ok    危険: Unicode の引用符 (%E2%80%9D)            /a%E2%80%9Db/default.aspx
+          -> 組み込みあり: HTTP 400 [Bad Request] / 組み込みなし: HTTP 404 [実行環境の標準のエラー ページ]
+    ok    危険: 全角の引用符 (%EF%BC%82)                /a%EF%BC%82b/default.aspx
+          -> 組み込みあり: HTTP 400 [Bad Request] / 組み込みなし: HTTP 404 [実行環境の標準のエラー ページ]
+    ok    危険: 二重引用符 (%22)                        /a%22b/default.aspx
+          -> 組み込みあり: HTTP 400 [Bad Request] / 組み込みなし: HTTP 404 [実行環境の標準のエラー ページ]
+    ok    危険: ドットだけの区間 (...)                  /sub/.../page.aspx
+          -> 組み込みあり: HTTP 400 [Bad Request] / 組み込みなし: HTTP 404 [実行環境の標準のエラー ページ]
+    ok    危険: ドットと空白だけの区間 (..%20)          /sub/..%20/page.aspx
+          -> 組み込みあり: HTTP 400 [Bad Request] / 組み込みなし: HTTP 404 [実行環境の標準のエラー ページ]
+    ok    危険: 改行 (%0A)                              /a%0Ab/default.aspx
+          -> 組み込みあり: HTTP 400 [Bad Request] / 組み込みなし: HTTP 404 [実行環境の標準のエラー ページ]
+    ok    正常: 遮断の後の /default.aspx                /default.aspx
+          -> 組み込みあり: HTTP 200 [PAGE-EXECUTED default.aspx] / 組み込みなし: HTTP 200 [PAGE-EXECUTED default.aspx]
+  [OK]   危険な形の要求は、組み込んだサイトでだけ 400 で遮断され、正しい要求は両方のサイトでページまで届く
+  [probe コマンド: パッチ本体を組み込んだサイト]
+
+    == 動作確認 (無害な確認用の要求を送ります) ==
+      送信先: http://127.0.0.1:<ポート>  (Host ヘッダー: 127.0.0.1)
+
+      状態  確認の内容                          判定
+      ----  ----------------------------------  ----------------------------------------
+      200   通常の要求 (/)                      参考 (基準)
+      404   存在しないページ (過剰遮断の確認)   通常どおり (過剰な遮断なし)
+      400   行区切り文字 U+2028                 遮断 (NemesIIS Guard)
+      400   引用符 U+201D                       遮断 (NemesIIS Guard)
+      400   全角の引用符 U+FF02                 遮断 (NemesIIS Guard)
+      400   ドット 3 つのセグメント             遮断 (NemesIIS Guard)
+      400   ドット 2 つ + 空白のセグメント      遮断 (NemesIIS Guard)
+      400   cookieless トークン + ドット        遮断 (NemesIIS Guard: 生の要求行の検査)
+
+      素性を示す応答ヘッダー (通常の要求 "/" に対する応答):
+        server                (なし)
+        x-powered-by          (なし)
+        x-aspnet-version      (なし)
+        x-aspnetmvc-version   (なし)
+
+      集計: NemesIIS Guard による遮断 = 6 / その他の 400 = 0 / 遮断なし = 0
+    [OK]    NemesIIS Guard が動作しています。
+  [OK]   probe コマンドの終了コード: 0 (期待 0)
+  [probe コマンド: 組み込んでいないサイト]
+
+    == 動作確認 (無害な確認用の要求を送ります) ==
+      送信先: http://127.0.0.1:<ポート>  (Host ヘッダー: 127.0.0.1)
+
+      状態  確認の内容                          判定
+      ----  ----------------------------------  ----------------------------------------
+      200   通常の要求 (/)                      参考 (基準)
+      404   存在しないページ (過剰遮断の確認)   通常どおり (過剰な遮断なし)
+      404   行区切り文字 U+2028                 404 (未遮断、または要求フィルターが先に拒否)
+      404   引用符 U+201D                       404 (未遮断、または要求フィルターが先に拒否)
+      404   全角の引用符 U+FF02                 404 (未遮断、または要求フィルターが先に拒否)
+      404   ドット 3 つのセグメント             404 (未遮断、または要求フィルターが先に拒否)
+      404   ドット 2 つ + 空白のセグメント      404 (未遮断、または要求フィルターが先に拒否)
+      404   cookieless トークン + ドット        参考: 遮断なし (クラシック パイプライン等では正常)
+
+      素性を示す応答ヘッダー (通常の要求 "/" に対する応答):
+        server                (なし)
+        x-powered-by          (なし)
+        x-aspnet-version      (なし)
+        x-aspnetmvc-version   (なし)
+
+      集計: NemesIIS Guard による遮断 = 0 / その他の 400 = 0 / 遮断なし = 5
+    [WARN]  NemesIIS Guard による遮断を確認できませんでした。
+            次の点を確認してください:
+              - 導入後に iisreset を実行したか
+              - status コマンドと coverage コマンドの結果に [WARN] が無いか
+              - 送信先のサイトで ASP.NET が動いているか (ASP.NET が動かないサイトは攻撃の対象外で、遮断も行われません)
+              - 動作モードを Audit (記録のみ) や Off にしていないか (setting-list コマンド)
+              - IIS の要求フィルターが先に 404 を返していないか (IIS ログの sc-substatus が 5 / 12 / 18 など)
+  [OK]   probe コマンドの終了コード: 3 (期待 3)
+  不合格: 0
+
+  対象: CLR 2.0 用のモジュール (NemesIISGuardClr2.dll) と、CLR 2.0 用にコンパイルした管理ツール
+  (出力は、上のものと 1 文字も違いませんでした。まとめの行だけを載せます。)
+
+  [OK]   危険な形の要求は、組み込んだサイトでだけ 400 で遮断され、正しい要求は両方のサイトでページまで届く
+  [OK]   probe コマンドの終了コード: 0 (期待 0)
+  [OK]   probe コマンドの終了コード: 3 (期待 3)
+  不合格: 0
+
+===== 7. 管理ツールによる導入と解除の流れ =====
+
+  方法: Windows のフォルダーの構成をまねた試験用のフォルダー (ルート web.config 4 つ、
+        applicationHost.config、GAC に当たるフォルダー、IIS ログのフォルダーなど) を作り、それに
+        対して、管理ツールの各コマンドを実行しました。場面を 9 通りに分けて、コマンドの表示、
+        終了コード、設定ファイルの内容、バックアップの有無を、1 つずつ確かめています。
+        「1. 標準の流れ」では、CLR 4 用のモジュールの導入と解除を、CLR 4 用にコンパイルした管理
+        ツールで、CLR 2.0 用のモジュールの導入と解除を、CLR 2.0 用にコンパイルした管理ツールで
+        行いました。
+
+  --- 1. 標準の流れ (事前確認 -> 導入 -> 再実行 -> 状態の確認 -> 設定の変更 -> 解除) ---
+  [OK]   info: 実行環境を表示する (設定ファイル 5 つを検出)
+  [OK]   install --dry-run: ロックと衝突する記述 (<clear/>) を検出して知らせる。何も変更しない
+  [OK]   install: 衝突がある場合は、導入を中止する。何も変更しない
+  [OK]   install --dry-run: 衝突を解消した後は、問題なしと表示する。何も変更しない
+  [OK]   install: GAC に DLL が無ければ、設定ファイルを変更せずに中止する
+  [OK]   install: CLR 4 用のモジュールを導入する
+  [OK]   install: CLR 2.0 用のモジュールを導入する (CLR 2.0 用のツールで実行)
+      (CLR 4 用の導入時の表示)
+      |
+      | == 導入内容: NemesIISGuardClr4 (CLR 4 = .NET Framework 4.x 用) ==
+      |   モジュール DLL       : <作業用>/out/NemesIISGuardClr4.dll
+      |   型                   : NemesIISGuard.GuardModule, NemesIISGuardClr4, Version=1.0.0.0, Culture=neutral, PublicKeyToken=d34cc2dad5d9c2cd
+      |   GAC への登録         : 行わない (--no-gac)
+      |   統合パイプライン用   : applicationHost.config の <modules> へ登録 (preCondition=managedHandler,runtimeVersionv4.0、lockItem=true)
+      |   クラシック用 (64 ビット): <試験用>/Windows/Microsoft.NET/Framework64/v4.0.30319/Config/web.config
+      |   クラシック用 (32 ビット): <試験用>/Windows/Microsoft.NET/Framework/v4.0.30319/Config/web.config
+      |   検査の対象           : ASP.NET が処理する要求 (統合パイプラインでは ASP.NET のハンドラーに割り当てられた要求)
+      |
+      | == (1) GAC への登録 ==
+      | [OK]    GAC に登録されています: <試験用>/Windows/Microsoft.NET/assembly/GAC_MSIL/NemesIISGuardClr4/v4.0_1.0.0.0__d34cc2dad5d9c2cd/NemesIISGuardClr4.dll
+      |
+      | == (2) 統合パイプライン用の登録 (applicationHost.config) ==
+      | [INFO]  バックアップを作成しました: <試験用>/Windows/System32/inetsrv/config/applicationHost.config.NemesIISGuard-backup-<日時>
+      | [OK]    applicationHost.config の <modules> へ登録しました: NemesIISGuardClr4
+      |
+      | == (3) クラシック パイプライン用の登録 (ルート web.config) ==
+      | [INFO]  バックアップを作成しました: <試験用>/Windows/Microsoft.NET/Framework64/v4.0.30319/Config/web.config.NemesIISGuard-backup-<日時>
+      | [OK]    <httpModules> へ登録しました: <試験用>/Windows/Microsoft.NET/Framework64/v4.0.30319/Config/web.config
+      | [INFO]  バックアップを作成しました: <試験用>/Windows/Microsoft.NET/Framework/v4.0.30319/Config/web.config.NemesIISGuard-backup-<日時>
+      | [OK]    <httpModules> へ登録しました: <試験用>/Windows/Microsoft.NET/Framework/v4.0.30319/Config/web.config
+      |
+      | == (4) イベント ログのソース登録 ==
+      | [OK]    イベント ログのソースを登録しました: NemesIISGuard
+      | [OK]    登録を確認しました (applicationHost.config): NemesIISGuardClr4 preCondition=managedHandler,runtimeVersionv4.0 lockItem=true
+      |
+      | [OK]    NemesIISGuardClr4 を導入しました。
+      | [INFO]  稼働中のアプリケーションへ確実に反映するには、iisreset を実行してください。
+  [OK]   applicationHost.config: <modules> に 2 件 (preCondition と lockItem が正しい)
+  [OK]   ルート web.config (CLR 4 / 64 ビット): 整形式の XML のまま、1 行だけが追加され、BOM の有無と改行コードは元のまま
+  [OK]   ルート web.config (CLR 4 / 32 ビット): 整形式の XML のまま、1 行だけが追加され、BOM の有無と改行コードは元のまま
+  [OK]   ルート web.config (CLR 2.0 / 64 ビット): 整形式の XML のまま、1 行だけが追加され、BOM の有無と改行コードは元のまま
+  [OK]   ルート web.config (CLR 2.0 / 32 ビット): 整形式の XML のまま、1 行だけが追加され、BOM の有無と改行コードは元のまま
+  [OK]   バックアップ: 書き換えたファイルごとに、書き換える前の内容が保存されている (ルート web.config 4 + applicationHost.config 2)
+  [OK]   install (2 回目): すべて「登録済みです (変更なし)」と表示し、ファイルもバックアップも増えない
+  [OK]   status: GAC 2 件、applicationHost.config 2 件、ルート web.config 4 件、イベント ログのソースを「登録あり」と表示する
+      (status の表示の「まとめ」の部分)
+      | == まとめ ==
+      | [OK]    CLR 4 (.NET Framework 4.x): NemesIISGuardClr4 は、統合・クラシック (64 ビット / 32 ビット) のすべてに登録されています。
+      | [OK]    CLR 2.0 (.NET Framework 2.0 / 3.0 / 3.5): NemesIISGuardClr2 は、統合・クラシック (64 ビット / 32 ビット) のすべてに登録されています。
+      | [INFO]  アプリケーション プールごとの適用状況は coverage コマンドで確認できます。
+  [OK]   coverage: 本パッチのモジュールを外す記述 (<remove>) のあるアプリケーションを見つけて、終了コード 3 で知らせる
+  [OK]   coverage: 記述を取り除くと、7 つのアプリケーション プールすべてに適用されると表示する (終了コード 0)
+      |
+      | == アプリケーション プールごとの適用状況 ==
+      | [OK]    DefaultAppPool (CLR 4 / 統合 / 64 ビット、アプリケーション数 1) : NemesIISGuardClr4 が適用されます (ASP.NET のハンドラー宛ての要求が対象)
+      | [OK]    Classic .NET AppPool (CLR 2.0 / クラシック / 64 ビット、アプリケーション数 0) : NemesIISGuardClr2 が適用されます (ASP.NET に届くすべての要求が対象)
+      | [OK]    .NET v2.0 Classic (CLR 2.0 / クラシック / 64 ビット、アプリケーション数 1) : NemesIISGuardClr2 が適用されます (ASP.NET に届くすべての要求が対象)
+      | [OK]    .NET v2.0 (CLR 2.0 / 統合 / 64 ビット、アプリケーション数 1) : NemesIISGuardClr2 が適用されます (ASP.NET のハンドラー宛ての要求が対象)
+      | [OK]    .NET v4.5 Classic (CLR 4 / クラシック / 64 ビット、アプリケーション数 1) : NemesIISGuardClr4 が適用されます (ASP.NET に届くすべての要求が対象)
+      | [OK]    .NET v4.5 (CLR 4 / 統合 / 64 ビット、アプリケーション数 1) : NemesIISGuardClr4 が適用されます (ASP.NET のハンドラー宛ての要求が対象)
+      | [OK]    Legacy32 (CLR 4 / 統合 / 32 ビット、アプリケーション数 1) : NemesIISGuardClr4 が適用されます (ASP.NET のハンドラー宛ての要求が対象)
+      | [INFO]  StaticOnly (マネージド コードなし、アプリケーション数 1) : 対象外 (ASP.NET が動かないプール)
+      |
+      | == アプリケーションごとの確認 (モジュールを取り消す記述の有無) ==
+      | [OK]    モジュールを取り消す記述は見つかりませんでした (各サイト・各アプリケーションのルートの web.config を調査)。
+      |
+      | [OK]    ASP.NET が動くすべてのアプリケーション プールに、本パッチが適用される構成です。
+      | [INFO]  導入や設定変更の直後は、iisreset を実行してから動作確認 (CheckInstall.cmd) を行ってください。
+  [OK]   setting-set: 4 つのルート web.config すべてに設定を書く
+  [OK]   setting-list: 4 つのルート web.config の設定を表示する
+  [OK]   status: 動作設定を表示する
+  [OK]   setting-set (同じ値をもう一度): 変更なしと表示する
+  [OK]   setting-set: 本パッチのものではないキーは受け付けない (終了コード 2)
+  [OK]   setting-remove: 設定を取り除くと、4 つのルート web.config が設定前の内容 (1 バイトも違わない) に戻る
+  [OK]   legacypath-disable: CLR 4 用の 2 つのルート web.config にだけ設定を書く
+  [OK]   legacypath-status: 設定した状態を表示する
+  [OK]   legacypath-restore: 元の内容 (1 バイトも違わない) に戻る
+  [OK]   versionheader-disable: 4 つのルート web.config の <httpRuntime> に設定を書く
+  [OK]   versionheader-restore: 元の内容 (1 バイトも違わない) に戻る
+  [OK]   cookieless-filter-disable: ASP.NET の ISAPI フィルター 5 件を無効にする (他社のフィルターには触れない)
+  [OK]   cookieless-filter-status: 5 件を「無効」と表示する
+  [OK]   cookieless-filter-disable (2 回目): 変更なしと表示し、バックアップも増えない
+  [OK]   cookieless-filter-restore: 5 件を有効に戻す
+  [OK]   uninstall --no-integrated: applicationHost.config に登録が残っている間は、GAC から DLL を削除しない
+  [OK]   uninstall --keep-gac: CLR 4 用のモジュールを解除する (モジュール名で指定)
+  [OK]   uninstall --keep-gac: CLR 2.0 用のモジュールを解除する (DLL のパスで指定)
+      (CLR 4 用の解除時の表示)
+      |
+      | == 解除: NemesIISGuardClr4 ==
+      | [INFO]  バックアップを作成しました: <試験用>/Windows/System32/inetsrv/config/applicationHost.config.NemesIISGuard-backup-<日時>
+      | [OK]    applicationHost.config から登録を取り除きました: NemesIISGuardClr4
+      | [INFO]  バックアップを作成しました: <試験用>/Windows/Microsoft.NET/Framework64/v4.0.30319/Config/web.config.NemesIISGuard-backup-<日時>
+      | [OK]    <httpModules> から登録を取り除きました: <試験用>/Windows/Microsoft.NET/Framework64/v4.0.30319/Config/web.config
+      | [INFO]  バックアップを作成しました: <試験用>/Windows/Microsoft.NET/Framework/v4.0.30319/Config/web.config.NemesIISGuard-backup-<日時>
+      | [OK]    <httpModules> から登録を取り除きました: <試験用>/Windows/Microsoft.NET/Framework/v4.0.30319/Config/web.config
+      | [OK]    <httpModules> に登録はありません (変更なし): <試験用>/Windows/Microsoft.NET/Framework64/v2.0.50727/CONFIG/web.config
+      | [OK]    <httpModules> に登録はありません (変更なし): <試験用>/Windows/Microsoft.NET/Framework/v2.0.50727/CONFIG/web.config
+      |
+      | [OK]    NemesIISGuardClr4 を解除しました。
+      | [INFO]  稼働中のアプリケーションへ確実に反映するには、iisreset を実行してください。
+  [OK]   ルート web.config (CLR 4 / 64 ビット): 解除の後は、導入前の内容と 1 バイトも違わない
+  [OK]   ルート web.config (CLR 4 / 32 ビット): 解除の後は、導入前の内容と 1 バイトも違わない
+  [OK]   ルート web.config (CLR 2.0 / 64 ビット): 解除の後は、導入前の内容と 1 バイトも違わない
+  [OK]   ルート web.config (CLR 2.0 / 32 ビット): 解除の後は、導入前の内容と 1 バイトも違わない
+  [OK]   applicationHost.config: 解除の後は、本パッチの登録が残っていない
+  [OK]   status: 解除の後は「登録なし」と表示する
+  [OK]   uninstall (2 回目): 変更なしと表示し、ファイルもバックアップも増えない
+  [OK]   uninstall: 本パッチのものではないモジュール名は受け付けない (終了コード 2)
+  [OK]   uninstall (GAC からの削除に失敗した場合): 残っていることを知らせ、終了コード 1 を返す (この試験環境では GAC の操作ができないため、必ずこの分岐になる)
+  --- 2. ロックなしでの導入 (--no-lock) ---
+  [OK]   install --no-lock: <clear/> のあるアプリケーションがあっても導入でき、lockItem を付けない
+  [OK]   coverage: 本パッチが効かないアプリケーション (<clear/> のあるもの) を知らせる
+  [OK]   install --no-lock (2 回目): 何も変わらない
+  [OK]   install --force: ロック付きの登録に切り替わる (登録は 1 件のまま)
+  --- 3. すべての要求を検査する設定での導入 (--all-requests) ---
+  [OK]   install --all-requests: preCondition から managedHandler を外して登録する
+  [OK]   install (既定の設定でもう一度): 登録が置き換わる (登録は 1 件のまま)
+  --- 4. 共有構成 (Web ファーム) の IIS ---
+  [OK]   install: 共有構成の IIS では、オプションなしの導入を中止する。何も変更しない
+  [OK]   install --no-integrated: ルート web.config だけに登録する (共有されている構成ファイルは変更しない)
+  [OK]   install --allow-shared-config: 共有されている構成ファイルへ登録する
+  [OK]   uninstall: 共有構成の IIS では、オプションなしの解除を中止する
+  [OK]   uninstall --allow-shared-config: 解除する
+  --- 5. CLR 2.0 (.NET Framework 3.5) が入っていないサーバー ---
+  [OK]   info: CLR 2.0 用のルート web.config が無いことを表示する
+  [OK]   install: CLR 4 用のモジュールだけを導入できる
+  [OK]   status: CLR 4 用は登録済みと表示する
+      | == まとめ ==
+      | [OK]    CLR 4 (.NET Framework 4.x): NemesIISGuardClr4 は、統合・クラシック (64 ビット / 32 ビット) のすべてに登録されています。
+      | [INFO]  CLR 2.0 (.NET Framework 2.0 / 3.0 / 3.5): このランタイムの ASP.NET は入っていません (この CLR 用のモジュールは不要です)。
+      | [INFO]  アプリケーション プールごとの適用状況は coverage コマンドで確認できます。
+  [OK]   setting-set: 存在する 2 つのルート web.config にだけ設定を書く
+  --- 6. IIS の管理 API を使わない構成 (NO_IIS) の管理ツール ---
+  [OK]   install: applicationHost.config は変更せず、手で実行する appcmd のコマンドを表示する (終了コード 1)
+  [OK]   install: ルート web.config への登録は行う
+  [OK]   selftest: NO_IIS の構成でも自己診断に合格する
+  --- 7. 1 手順ずつ行うためのコマンド (手作業での導入・解除に使うもの) ---
+  [OK]   fullname: アセンブリの完全名だけを 1 行で表示する (コマンドの中で使うため)
+  [OK]   timestamp: yyyyMMdd-HHmmss の形式で日時を表示する
+  [OK]   rootconfig-add: 指定したルート web.config に登録する
+  [OK]   rootconfig-add ... lock: ロック付きの登録に置き換える (登録は 1 件のまま)
+  [OK]   rootconfig-remove: 登録を取り除くと、元の内容 (1 バイトも違わない) に戻る
+  [OK]   rootconfig-add: ファイルが無い場合は、その旨を表示して何もしない
+  [OK]   iis-add-module ... lock: applicationHost.config に登録する
+  [OK]   iis-remove-module: applicationHost.config から登録を取り除く
+  [OK]   appsetting-set / appsetting-remove: 設定して取り除くと、元の内容に戻る
+  [OK]   httpruntime-set / httpruntime-remove: 設定して取り除くと、元の内容に戻る
+  [OK]   eventsource-create / eventsource-delete: イベント ログのソースを登録・削除する
+  [OK]   知らないコマンド: 使い方を表示して、終了コード 2 を返す
+  [OK]   引数の不足: 使い方を表示して、終了コード 2 を返す
+  [OK]   help: コマンドの一覧を表示する
+  --- 8. いろいろな書式の設定ファイルの編集 (変更した部分だけが書き換わること) ---
+  [OK]   実物に近い書式 (二重の空白、一重引用符、複数行のタグ、空白なしの "/>"、コメント、文字参照): 登録で増えるのは 1 行だけ。ほかの行は 1 バイトも変わらない。解除すると、元の内容と 1 バイトも違わない
+      (登録の前後で違う行)
+      | +             <add name="NemesIISGuardClr4" type="NemesIISGuard.GuardModule, NemesIISGuardClr4, Version=1.0.0.0, Culture=neutral, PublicKeyToken=d34cc2dad5d9c2cd" />
+  [OK]   BOM 付き、改行は LF、字下げはタブ: 登録で増えるのは 1 行だけ。ほかの行は 1 バイトも変わらない。解除すると、元の内容と 1 バイトも違わない
+  [OK]   日本語のコメント入り (UTF-8、BOM なし): 登録で増えるのは 1 行だけ。ほかの行は 1 バイトも変わらない。解除すると、元の内容と 1 バイトも違わない
+  [OK]   日本語のコメント入り (Shift_JIS): 登録で増えるのは 1 行だけ。ほかの行は 1 バイトも変わらない。解除すると、元の内容と 1 バイトも違わない
+  [OK]   UTF-16 (BOM 付き): 登録で増えるのは 1 行だけ。ほかの行は 1 バイトも変わらない。解除すると、元の内容と 1 バイトも違わない
+  [OK]   XML 宣言なし: 登録で増えるのは 1 行だけ。ほかの行は 1 バイトも変わらない。解除すると、元の内容と 1 バイトも違わない
+  [OK]   名前空間の指定 (xmlns) がある <configuration>: 登録で増えるのは 1 行だけ。ほかの行は 1 バイトも変わらない。解除すると、元の内容と 1 バイトも違わない
+  [OK]   <httpModules> が無い: 必要な入れ物の要素を作って登録する (増える行 3、書き換わる行 0)。解除すると登録の行だけが消える (作った入れ物は残る)
+  [OK]   名前空間の指定 (xmlns) があり、<system.web> が無い: 必要な入れ物の要素を作って登録する (増える行 5、書き換わる行 0)。解除すると登録の行だけが消える (作った入れ物は残る)
+  [OK]   <httpModules> が無い (改行は LF): 必要な入れ物の要素を作って登録する (増える行 3、書き換わる行 0)。解除すると登録の行だけが消える (作った入れ物は残る)
+  [OK]   <system.web> が無い: 必要な入れ物の要素を作って登録する (増える行 5、書き換わる行 0)。解除すると登録の行だけが消える (作った入れ物は残る)
+  [OK]   <httpModules /> が空要素のタグ: 必要な入れ物の要素を作って登録する (増える行 3、書き換わる行 1)。解除すると登録の行だけが消える (作った入れ物は残る)
+  [OK]   中身が空の <configuration> (1 行だけのファイル): 必要な入れ物の要素を作って登録する (増える行 7、書き換わる行 1)。解除すると登録の行だけが消える (作った入れ物は残る)
+  [OK]   appsetting-set (既にある設定の値を変える): 値の部分だけが変わる (引用符の種類、空白の数はそのまま)
+  [OK]   appsetting-set (元の値へ戻す): 元の内容と 1 バイトも違わない
+  [OK]   httpruntime-set (複数行に分けて書かれた既存のタグ): 属性が 1 つ足されるだけで、ほかは変わらない
+  [OK]   httpruntime-remove: 元の内容と 1 バイトも違わない
+  [OK]   記号 (& < > " ') を含む値: 正しく書き込まれ、取り除くと元の内容と 1 バイトも違わない
+  [OK]   rootconfig-add ... lock (登録済みのものをロック付きに替える): 登録の行に lockItem="true" が足されるだけ
+  [OK]   文書型宣言 (DOCTYPE) のある文書: 通常の書き出しに切り替わり、登録と解除は正しく行われる (この場合は、書式が標準の形になる)
+  [OK]   壊れた XML: エラーを表示して、ファイルを変更しない。バックアップも作らない (終了コード 1)
+  [OK]   構成ファイルではない XML (最上位が <configuration> ではない): エラーを表示して、ファイルを変更しない (終了コード 1)
+  --- 9. 痕跡の調査 (scan-logs / scan-compiled) ---
+  [OK]   scan-logs: 見本のログから、攻撃の形の要求 4 件と、本パッチが遮断した記録 1 件を見つける (終了コード 3)
+      |
+      | == IIS ログの調査 (CVE-2026-142748 の攻撃で使われる URL の形を探します) ==
+      |   対象期間: 2026-11-01 以降 (変更するには --since yyyy-MM-dd、すべて調べるには --all)
+      |   対象の場所 (IIS の設定から自動で決定):
+      |     <試験用>/inetpub/logs/LogFiles
+      |     <試験用>/inetpub/logs/Intranet
+      |     <試験用>\inetpub\logs\LogFiles
+      |     <試験用>/Windows/System32/LogFiles/HTTPERR
+      |
+      | == 調査結果 ==
+      |   調べたファイル: 3 / 期間外で省いたファイル: 0 / 読めなかったファイル: 0 / 調べた行: 13
+      |   NemesIIS Guard が遮断した記録: 1 件
+      |     NG-C2 : 1 件
+      |   -- 遮断した記録の例 (先頭 1 件) --
+      |   [1] <試験用>/inetpub/logs/LogFiles/W3SVC1/u_ex261208.log (10 行目)
+      |       日時=2026-12-09 03:05:05  送信元=127.0.0.1  状態=400  規則=NG-C2  目印=-
+      |       URL=/ng-check\u201D/x.aspx
+      |   要確認 (遮断の記録が無い、攻撃の形の要求): 4 件
+      |   -- 要確認の記録 (先頭 4 件) --
+      |   [1] <試験用>/inetpub/logs/LogFiles/W3SVC1/u_ex261208.log (7 行目)
+      |       日時=2026-12-08 10:11:12  送信元=198.51.100.7  状態=200  規則=NG-C2  目印=WinSxS,VB
+      |       URL=/:\u201D,1)\u2028Shared Sub New/.../.../.../.../.../.../.../.../Windows/WinSxS/x86_netfx4-aspnet_webadmin_b03f5f7f11d50a3a_4.0.15920.100_none_e62aa92153a1f37b/default.aspx/?\\..\\..\\..
+      |   [2] <試験用>/inetpub/logs/LogFiles/W3SVC1/u_ex261208.log (8 行目)
+      |       日時=2026-12-08 10:12:12  送信元=198.51.100.7  状態=404  規則=NG-A1  目印=-
+      |       URL=/app/.../.../secret/Default.aspx
+      |   [3] <試験用>/inetpub/logs/LogFiles/W3SVC1/u_ex261208.log (9 行目)
+      |       日時=2026-12-09 03:04:05  送信元=198.51.100.8  状態=400  規則=NG-C2  目印=-
+      |       URL=/x\u201D/a.aspx
+      |   [4] <試験用>/Windows/System32/LogFiles/HTTPERR/httperr1.log (5 行目)
+      |       日時=2026-12-08 10:10:00  送信元=198.51.100.7  状態=400  規則=NG-B3  目印=-
+      |       URL=/(X(A))/a/..
+      |
+      | [WARN]  要確認の記録が 4 件あります。
+      |         本パッチの導入前の日時の記録であれば、攻撃が成立していた可能性があります。
+      | (以下 2 行を省略)
+  [OK]   scan-logs --since: 指定した日より前の記録を除く
+  [OK]   scan-logs --all <フォルダー>: 攻撃の形の要求が無いログでは、終了コード 0 を返す
+  [OK]   scan-compiled: 見本のコンパイル記録 2 件のうち、不自然なパスの 1 件を見つける (終了コード 3)
+      |
+      | == ASP.NET のコンパイル記録の調査 (不自然なパスのページがコンパイルされていないかを探します) ==
+      |   [調査]   <試験用>/Windows/Microsoft.NET/Framework64/v4.0.30319/Temporary ASP.NET Files
+      |   [なし]   <試験用>/Windows/Microsoft.NET/Framework/v4.0.30319/Temporary ASP.NET Files
+      |   [なし]   <試験用>/Windows/Microsoft.NET/Framework64/v2.0.50727/Temporary ASP.NET Files
+      |   [なし]   <試験用>/Windows/Microsoft.NET/Framework/v2.0.50727/Temporary ASP.NET Files
+      | [INFO]  アプリケーションで tempDirectory を変更している場合は、そのフォルダーを引数で指定してください。
+      |
+      | == 調査結果 ==
+      |   調べた記録 (*.compiled): 2 件 / 読めなかった記録: 0 件
+      |   不自然なパスの記録: 1 件
+      |   -- 不自然なパスの記録 (先頭 1 件) --
+      |   [1] <試験用>/Windows/Microsoft.NET/Framework64/v4.0.30319/Temporary ASP.NET Files/root/e22c2559/92c7e946/default.aspx.9a1b2c3d.compiled
+      |       日時=2026-12-09 23:16:13 (ファイルの更新日時)  送信元=-  状態=-  規則=NG-C2  目印=WinSxS,VB
+      |       URL=/:\u201D,1)\u2028Shared Sub New/.../.../.../Windows/WinSxS/x86_netfx4-aspnet_webadmin_b03f5f7f11d50a3a_4.0.15920.100_none_e62aa92153a1f37b/default.aspx
+      |
+      | [WARN]  不自然なパスのページがコンパイルされた形跡が 1 件あります。
+      |         攻撃が成立し、サーバー上でコードが実行された可能性があります。
+      |         README の「既に攻撃を受けていないかを確認する」に沿って、サーバーの調査を行ってください。
+  [OK]   scan-compiled <フォルダー>: 記録が無いフォルダーでは、終了コード 0 を返す
+  不合格: 0
+
+===== 8. 設定ファイルの編集 (乱数で作った見本による試験) =====
+
+  方法: ルート web.config に当たる見本のファイルを、乱数を使って数多く作りました。見本は、文字コード
+        (UTF-8、UTF-8 の BOM 付き、UTF-16、Shift_JIS)、改行 (CRLF、LF)、字下げ (空白、タブ)、
+        引用符 (" と ')、= の前後の空白、複数の行に分けたタグ、コメント、既にある登録や設定の有無
+        などが、1 つずつ違います。それぞれの見本に対して、登録、ロック付きの登録、解除、設定の
+        追加・変更・削除を、乱数で決めた順番で実行しました。
+        1 回のコマンドごとに、ファイルの内容を、「変更が必要な部分だけを書き換えた場合の内容」と、
+        1 バイトずつ比べています。比べる相手の内容は、管理ツールとは別の方法で作った、検査用の
+        計算 (以下の出力では「モデル」と呼んでいます) で求めました。あわせて、バックアップが
+        作られること、変更が不要なときはファイルを書き換えないこと、追加したものをすべて取り除くと
+        元の内容に戻ることを確かめました。
+        最後の項目の「対象」の数が見本の数より少ないのは、元の内容に戻ることを確かめる対象を、
+        「<httpModules> がはじめからあり、本パッチと同じ名前の登録や設定が、はじめは入って
+        いない」見本に限っているためです (実際のルート web.config は、この条件を満たします)。
+        条件を満たさない見本、たとえば <httpModules> が無い見本では、登録のときに作った
+        入れ物の要素が、解除の後も残ります。
+
+  --- 管理ツール (コンパイラ A / .NET Framework 2.0 の参照アセンブリでコンパイルしたもの) ---
+  見本の設定ファイル: 300 個 (乱数の種 20261210)
+    cp932 / CRLF           45 個
+    cp932 / LF             18 個
+    utf-16-le+BOM / CRLF   26 個
+    utf-16-le+BOM / LF     6 個
+    utf-8 / CRLF           81 個
+    utf-8 / LF             29 個
+    utf-8+BOM / CRLF       75 個
+    utf-8+BOM / LF         20 個
+  実行した編集コマンド: 3314 回 (内容を変更したもの 2003 回、変更が不要だったもの 1311 回)
+  [OK]   編集のたびに、ファイルの内容がモデルと 1 バイトも違わないこと (不一致 0 件)
+  [OK]   追加したものをすべて取り除くと、元のファイルと 1 バイトも違わない状態に戻ること (対象 109 個のうち 109 個)
+  不合格: 0
+  --- 管理ツール (コンパイラ B / .NET Framework 4.8 の参照アセンブリ、NO_IIS の構成でコンパイルしたもの) ---
+  見本の設定ファイル: 300 個 (乱数の種 20261211)
+    cp932 / CRLF           45 個
+    cp932 / LF             10 個
+    utf-16-le+BOM / CRLF   24 個
+    utf-16-le+BOM / LF     8 個
+    utf-8 / CRLF           84 個
+    utf-8 / LF             37 個
+    utf-8+BOM / CRLF       69 個
+    utf-8+BOM / LF         23 個
+  実行した編集コマンド: 3324 回 (内容を変更したもの 1961 回、変更が不要だったもの 1363 回)
+  [OK]   編集のたびに、ファイルの内容がモデルと 1 バイトも違わないこと (不一致 0 件)
+  [OK]   追加したものをすべて取り除くと、元のファイルと 1 バイトも違わない状態に戻ること (対象 118 個のうち 118 個)
+  不合格: 0
+
+===== 9. PowerShell のスクリプト =====
+
+  方法: (構文の検査) 配布物の 2 つのスクリプトを構文解析して、構文エラーが無いこと、PowerShell 2.0
+        に無い書き方 (新しい演算子、新しい自動変数、新しい書式など) を使っていないことを
+        確かめました。
+        (実行) スクリプトを実際に実行して、処理の流れ、管理ツールへ渡す引数、失敗したときの分岐と
+        終了コードを確かめました。「管理者として実行されているかどうか」の判定は Windows だけの
+        機能なので、検査用の複製では、その部分だけを、試験の条件を切り替えられるものに置き換えて
+        います。
+
+  [OK]   Install-NemesIISGuard.ps1: 構文エラーなし / PowerShell 2.0 に無い書き方は見つからず
+  [OK]   Uninstall-NemesIISGuard.ps1: 構文エラーなし / PowerShell 2.0 に無い書き方は見つからず
+
+[Install-NemesIISGuard.ps1]
+  [OK]   Install.ps1: -DryRun は管理者でなくても確認できる
+  [OK]   Install.ps1: コンパイルして導入
+  [OK]   Install.ps1: -SkipBuild (コンパイル済みを使う)
+  [OK]   Install.ps1: オプションの引き渡し
+  [OK]   Install.ps1: 管理者でない場合は中止
+  [OK]   Install.ps1: 導入の失敗 (CLR 2.0 用は試みない)
+  [OK]   Install.ps1: -DryRun で問題が見つかった場合
+  [OK]   Install.ps1: -BuildOnly
+  [OK]   Install.ps1: -SkipBuild なのに未コンパイル
+  [OK]   Install.ps1: コンパイル エラー
+  [OK]   Install.ps1: 自己診断の失敗
+  [OK]   Install.ps1: 綴りを間違えたパラメーターは拒否 (何も実行しない)
+  [OK]   Install.ps1: CLR 2.0 なし
+  [OK]   Install.ps1: CLR 4 なし
+  [OK]   Install.ps1: 管理用ライブラリなし (NO_IIS)
+  [OK]   Install.ps1: .NET Framework なし
+[Uninstall-NemesIISGuard.ps1]
+  [OK]   Uninstall.ps1: ツールが無ければコンパイルしてから解除
+  [OK]   Uninstall.ps1: 通常 (ツールあり)
+  [OK]   Uninstall.ps1: オプションの引き渡し
+  [OK]   Uninstall.ps1: 失敗 (GAC に残った場合など)
+  [OK]   Uninstall.ps1: 管理者でない場合は中止
+  [OK]   Uninstall.ps1: CLR 2.0 用のツールしか無い場合
+  [OK]   Uninstall.ps1: 綴りを間違えたパラメーターは拒否
+[-File での起動 (終了コードの伝わり方)]
+  [OK]   -File で起動しても、失敗時の終了コード 1 が伝わる
+  [OK]   -File で起動しても、成功時の終了コード 0 が伝わる
+RESULT: pass=25 fail=0
+
+===== 10. コマンド ファイル (*.cmd) =====
+
+  方法: 配布物を、README の説明と同じ場所に当たる、試験用の
+            C:\TMP\dn_eolpatch_20261210_buag84_nemesiis_guard_win2008_to_win2025
+        へ置き、コマンド ファイルを 1 つずつ実行しました。処理の流れ、呼び出すプログラムへ渡す
+        引数、失敗したときの分岐と終了コード、日本語のメッセージが表示されることを確かめています。
+        32 ビットのコマンド プロンプトから実行された場合に、64 ビットの側で実行し直す処理と、
+        コード ページを 932 に切り替えられない場合の処理も、確かめました。
+
+[Build.cmd]
+  [OK]   Build: CLR 4 と CLR 2.0 の両方
+  [OK]   Build: CLR 2.0 なし (CLR 4 のみ)
+  [OK]   Build: CLR 4 なし (CLR 2.0 のみ)
+  [OK]   Build: 管理用ライブラリなし (NO_IIS)
+  [OK]   Build: コンパイル エラー
+  [OK]   Build: 自己診断の失敗
+  [OK]   Build: .NET Framework なし
+[Install.cmd]
+  [OK]   Install: 未コンパイルなら自動でコンパイルしてから導入
+  [OK]   Install: コンパイル済みなら再コンパイルしない
+  [OK]   Install: 管理者でない場合は中止
+  [OK]   Install: --dry-run は管理者でなくても確認できる
+  [OK]   Install: オプションの引き渡し
+  [OK]   Install: 導入の失敗 (CLR 2.0 用は試みない)
+  [OK]   Install: --dry-run で問題が見つかった場合
+  [OK]   Install: CLR 2.0 なし
+  [OK]   Install: 自動コンパイルの失敗
+[Uninstall.cmd]
+  [OK]   Uninstall: 通常
+  [OK]   Uninstall: オプションの引き渡し
+  [OK]   Uninstall: 失敗 (GAC に残った場合など)
+  [OK]   Uninstall: 管理者でない場合は中止
+  [OK]   Uninstall: CLR 2.0 用のツールしか無い場合
+  [OK]   Uninstall: ツールが無ければコンパイルしてから解除
+[CheckInstall.cmd]
+  [OK]   CheckInstall: 既定 (localhost:80)
+  [OK]   CheckInstall: HTTPS
+  [OK]   CheckInstall: Host ヘッダー
+  [OK]   CheckInstall: 遮断を確認できない
+  [OK]   CheckInstall: 接続できない
+  [OK]   CheckInstall: 適用されない箇所あり
+  [OK]   CheckInstall: 自己診断の不合格
+  [OK]   CheckInstall: 引数の順序の誤り
+  [OK]   CheckInstall: ツールなし
+[GuardTool.cmd]
+  [OK]   GuardTool: 引数の引き渡し
+  [OK]   GuardTool: 終了コードの引き渡し
+  [OK]   GuardTool: CLR 2.0 用のツールへ切り替え
+[RequestFiltering.cmd]
+  [OK]   RequestFiltering: status
+  [OK]   RequestFiltering: apply (サーバー全体)
+  [OK]   RequestFiltering: apply で構成エラー -> 自動取り消し
+  [OK]   RequestFiltering: apply でアプリケーションが構成エラー -> 自動取り消し
+  [OK]   RequestFiltering: 元から構成エラーのサイトがあっても取り消さない
+  [OK]   RequestFiltering: 既に設定済み (重複エラー)
+  [OK]   RequestFiltering: apply (サイト指定)
+  [OK]   RequestFiltering: remove
+  [OK]   RequestFiltering: apply-highbit
+  [OK]   RequestFiltering: remove-highbit
+  [OK]   RequestFiltering: 管理者でない場合 (apply)
+  [OK]   RequestFiltering: 管理者でない場合 (status)
+  [OK]   RequestFiltering: バックアップ失敗なら変更しない
+  [OK]   RequestFiltering: 引数なし
+  [OK]   RequestFiltering: 不明な動作
+  [OK]   RequestFiltering: ツールが無くても apply できる (バックアップ名は乱数)
+[ResponseHeaders.cmd]
+  [OK]   ResponseHeaders: status (既定の状態)
+  [OK]   ResponseHeaders: status (設定済み)
+  [OK]   ResponseHeaders: status (removeServerHeader の無い IIS。エラー文に引用符)
+  [OK]   ResponseHeaders: apply
+  [OK]   ResponseHeaders: apply (removeServerHeader の無い IIS)
+  [OK]   ResponseHeaders: apply でルート web.config を変更できない
+  [OK]   ResponseHeaders: remove
+  [OK]   ResponseHeaders: remove で構成エラー -> X-Powered-By だけ取り消し
+  [OK]   ResponseHeaders: 管理者でない場合
+  [OK]   ResponseHeaders: 引数なし
+  [OK]   ResponseHeaders: ツールなしで apply
+  [OK]   ResponseHeaders: ツールなしで status
+[LegacyPathHandling.cmd / CookielessFilter.cmd / ScanIndicators.cmd]
+  [OK]   LegacyPathHandling: status
+  [OK]   LegacyPathHandling: apply
+  [OK]   LegacyPathHandling: remove
+  [OK]   LegacyPathHandling: 失敗
+  [OK]   LegacyPathHandling: 管理者でない場合
+  [OK]   LegacyPathHandling: 引数なし
+  [OK]   CookielessFilter: status
+  [OK]   CookielessFilter: apply
+  [OK]   CookielessFilter: apply --force
+  [OK]   CookielessFilter: remove
+  [OK]   CookielessFilter: 失敗
+  [OK]   CookielessFilter: 管理者でない場合 (status)
+  [OK]   CookielessFilter: 引数なし
+  [OK]   ScanIndicators: 既定
+  [OK]   ScanIndicators: 引数の引き渡し
+  [OK]   ScanIndicators: ログに要確認の記録
+  [OK]   ScanIndicators: コンパイル記録に不自然なパス
+  [OK]   ScanIndicators: 調べられるログなし
+  [OK]   ScanIndicators: 引数の誤り
+[32 ビットのコマンド プロンプトからの再実行 (Sysnative)]
+  [OK]   Sysnative 経由の再実行 (GuardTool)
+  [OK]   Sysnative 経由でも終了コードが伝わる
+  [OK]   Sysnative 経由の再実行 (引用符つきの引数)
+[コード ページ 932 に切り替えられない場合]
+  [OK]   切り替えられない場合は、英語のメッセージを出して何もせず終了
+RESULT: pass=85 fail=0
+
+===== 11. README (マニュアル) =====
+
+  方法: README.md / README.html / README.txt は、1 つの原稿から、同じ内容になるように機械的に作って
+        います。作るときに、コマンドの欄の先頭の行と末尾の行が空行になっていること、「○○ 節」の
+        ような参照先が実際にあること、見出しの番号が続いていること、免責事項の文面が指定された
+        文面と 1 文字も違わずに 1 回だけ入っていることを確かめました。
+        README.html は、ブラウザー (Chromium) で、画面の幅を 4 通りに変えて開き、コマンドの欄
+        (272 個) が右へはみ出さずに折り返して表示されること、ページの中のリンクの行き先がすべて
+        あること、ページ全体が横へはみ出さないことを確かめました。
+
+  (README を作ったときの出力。バイト数は、配布用の文字コードと改行コードへ変換する前のものです)
+        blocks            段落、表、コマンドの欄などの、まとまりの数
+                          (code = コマンドの欄、table = 表、callout = 注意書きなどの囲み)
+        headings          見出しの数
+        references checked against N targets
+                          参照先が実際にあることを確かめるときに、照らし合わせた見出しの数
+
+  README.md      291852 bytes    4321 lines
+  README.html    371319 bytes    6218 lines
+  README.txt     384259 bytes    7362 lines
+  blocks: 1122 (code 272, table 70, callout 53), headings: 140, references checked against 102 targets
+
+  (README.html の表示の検査の出力)
+        width             画面の幅 (ピクセル)
+        boxes             コマンドの欄の数
+        overflow          右へはみ出したコマンドの欄 ([] は「なし」)
+        lineMismatch      先頭と末尾の空行が表示されていないコマンドの欄 ([] は「なし」)
+        badAnchors        行き先の無い、ページの中のリンク ([] は「なし」)
+        internalLinks     ページの中のリンクの数
+        externalLinks     外部へのリンクの数
+        pageOverflow      ページ全体の、横へのはみ出し (0 は「なし」)
+        tablesWithScroll  幅が足りないために、表の中だけを横へスクロールできるようにして表示した
+                          表の数
+        duplicateIds      重複している ID ([] は「なし」)
+        scripts           スクリプトの数 (README.html は、スクリプトを使っていません)
+        console           ブラウザーが出した警告やエラー ([] は「なし」)
+
+  width=1600 boxes=272 overflow=[] lineMismatch=[] badAnchors=[] internalLinks=377 externalLinks=43 pageOverflow=0 tablesWithScroll=0 duplicateIds=[] scripts=0 console=[]
+  width=1100 boxes=272 overflow=[] lineMismatch=[] badAnchors=[] internalLinks=377 externalLinks=43 pageOverflow=0 tablesWithScroll=0 duplicateIds=[] scripts=0 console=[]
+  width=800 boxes=272 overflow=[] lineMismatch=[] badAnchors=[] internalLinks=377 externalLinks=43 pageOverflow=0 tablesWithScroll=0 duplicateIds=[] scripts=0 console=[]
+  width=420 boxes=272 overflow=[] lineMismatch=[] badAnchors=[] internalLinks=377 externalLinks=43 pageOverflow=0 tablesWithScroll=3 duplicateIds=[] scripts=0 console=[]
+  RESULT: OK
+
+==============================================================================
+結果のまとめ
+==============================================================================
+
+   1. 文字コードと改行コード                    33 個のファイル                                           不合格 0
+   2. コンパイル                                24 通り (警告 0、エラー 0)、できたファイル 24 個の形式    不合格 0
+   3. 判定ロジックの自己診断                    管理ツール 16 個で、それぞれ 216 項目                     不合格 0
+   4. 鍵の生成、署名、厳密名の検証              12 項目                                                   不合格 0
+   5. ASP.NET の処理の流れの中での動作          DLL 2 個で、それぞれ設定 6 通り、要求 174 件              不合格 0
+   6. HTTP での要求と、動作確認のコマンド       DLL 2 個で、それぞれ要求 14 件と probe コマンド 2 回      不合格 0
+   7. 管理ツールによる導入と解除の流れ          103 項目                                                  不合格 0
+   8. 設定ファイルの編集                        見本 600 個、編集のコマンド 6638 回                       不合格 0
+   9. PowerShell のスクリプト                   構文の検査 2 個、実行 25 項目                             不合格 0
+  10. コマンド ファイル                         実行 85 項目                                              不合格 0
+  11. README (マニュアル)                       作るときの検査、表示の検査 (幅 4 通り)                    不合格 0
+
+以上のすべての検査で、期待と違う結果は 1 件もありませんでした。
+
+この記録は、上の「検査用の環境で、Windows の実物の代わりに使ったもの」に書いた範囲の、自動検査の
+記録です。お使いのサーバーへ導入するときは、README の「16.3 導入する方へのお願い」に沿って、
+動作を確かめてください。
