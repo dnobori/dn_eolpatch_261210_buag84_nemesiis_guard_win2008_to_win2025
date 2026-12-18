@@ -2,9 +2,7 @@
 
 Windows IIS CVE-2026-142748 (NemesIIS) 脆弱性研究・対処: Windows Server 2012 でも利用可能な暫定緊急パッチ「NemesIIS Guard」
 
-2026/12/18 登
-
-**3 つの脆弱性に対応した、より新しいバージョンがあります。**
+**3 つの脆弱性に対応した、より新しいバージョンがあります。 2026/12/18 登**
 
 IIS の 3 つの脆弱性 CVE-2026-142748 (NemesIIS), CVE-2026-105519 (IIS Forms Auth Bypass), CVE-2026-145705 (iis2bleed) に対応したパッチ https://github.com/dnobori/DN-IIS-CVE-Protector/ 「DN-IIS-CVE-Protector」を Mythos 5.2 で作成し、公開しました。こちらのご利用もご検討ください。
 
